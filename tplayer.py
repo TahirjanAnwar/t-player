@@ -21,7 +21,7 @@ from pathlib import Path
 
 APP_NAME = "T-Player"
 APP_ID = "TProduction.TPlayer"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP_DIR = Path(__file__).resolve().parent
 SETTINGS_PATH = APP_DIR / "settings.json"
 LOG_PATH = APP_DIR / "t-player.log"
@@ -37,9 +37,10 @@ from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer, QVideoFrame, QVid
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
-VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".wmv", ".asf", ".mts", ".m2ts", ".ts", ".mxf",
-              ".3gp", ".3g2", ".mpg", ".mpeg", ".m2v", ".vob", ".flv", ".ogv", ".hevc", ".h265", ".265",
-              ".h264", ".264", ".lrv", ".dv"}
+VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".qt", ".mkv", ".mk3d", ".webm", ".avi", ".divx", ".wmv", ".asf", ".mts",
+              ".m2ts", ".m2t", ".ts", ".mxf", ".3gp", ".3g2", ".mpg", ".mpeg", ".mpe", ".mpv", ".m1v", ".m2v",
+              ".vob", ".vro", ".mod", ".tod", ".flv", ".f4v", ".ogv", ".ogm", ".rm", ".rmvb", ".wtv", ".dvr-ms",
+              ".dv", ".hevc", ".h265", ".265", ".h264", ".264", ".ivf", ".y4m", ".lrv", ".insv", ".amv"}
 AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".wma", ".aif", ".aiff"}
 LANGUAGE_ORDER = ["en", "ug", "tr", "ar", "nl"]
 RTL_LANGUAGES = {"ug", "ar"}
@@ -578,6 +579,37 @@ class Backend(QObject):
         if path and os.path.exists(path):
             subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
 
+    @staticmethod
+    def _pictures_folder() -> Path:
+        pictures = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
+        return Path(pictures) / APP_NAME
+
+    @Slot()
+    def openPicturesFolder(self):
+        """Opens Pictures\\T-Player, with the newest saved picture selected."""
+        folder = self._pictures_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        pictures = [p for p in folder.glob("*.png") if p.is_file()]
+        newest = max(pictures, key=lambda p: p.stat().st_mtime) if pictures else None
+        if newest:
+            self.showInFolder(str(newest))
+        else:
+            os.startfile(str(folder))
+
+    # ---- hover preview in File Explorer (a separate background process, see hover.py)
+    @Property(bool, notify=optionsChanged)
+    def hoverPreview(self):
+        return hover_autostart_enabled()
+
+    @hoverPreview.setter
+    def hoverPreview(self, on):
+        try:
+            set_hover_autostart(bool(on))
+            start_hover() if on else stop_hover()
+        except OSError as error:
+            log(f"hover preview switch failed: {error}")
+        self.optionsChanged.emit()
+
     @Slot(QObject, float)
     def saveFrame(self, sink, position_ms: float):
         """Saves the frame on screen as a PNG in Pictures\\T-Player (in the background: 4K PNGs take a moment)."""
@@ -591,8 +623,7 @@ class Backend(QObject):
             self.frameSaveFailed.emit()
             return
         image = image.convertToFormat(QImage.Format.Format_RGB888)   # no see-through layer: smaller files
-        pictures =QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
-        folder = Path(pictures) / APP_NAME
+        folder = self._pictures_folder()
         stem = Path(self._current).stem if self._current else "frame"
         t = int(position_ms)
         stamp = f"{t // 3600000:02d}-{t // 60000 % 60:02d}-{t // 1000 % 60:02d}.{t % 1000:03d}"
@@ -892,8 +923,9 @@ def registry_entries() -> list[tuple[str, str, str]]:
 
 
 def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str]]:
-    """Explorer thumbnails for videos that open with T-Player: TPlayerThumbnails.dll, a .NET COM class that
-    Windows runs in its separate thumbnail process."""
+    """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class
+    that Windows runs in its separate thumbnail process. Hooked on T-Player's file type and on each extension
+    (the user's own entry there overrides Windows' thumbnailer, which can't do HEVC)."""
     clsid = rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}"
     server = {"Class": "TPlayer.ThumbnailProvider",
               "Assembly": "TPlayerThumbnails, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
@@ -908,7 +940,78 @@ def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str]]:
                 (rf"Software\Classes\{PROG_ID}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID),
                 (APPROVED, THUMBNAIL_CLSID, "T-Player thumbnails"),
                 (r"Software\T-Player", "FFmpeg", ffmpeg)]
+    entries += [(rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID)
+                for ext in sorted(VIDEO_EXTS)]
     return entries
+
+
+# ---------------------------------------------------------------- the hover preview helper (hover.py)
+
+HOVER_SERVER = "T-Player-hover-" + re.sub(r"\W", "", os.environ.get("USERNAME", "user"))
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "T-Player hover preview"
+DETACHED = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+
+
+def hover_command() -> list[str]:
+    exe = APP_DIR / "T-Player.exe"
+    if exe.exists():
+        return [str(exe), "--hover"]
+    return [str(Path(sys.executable).with_name("pythonw.exe")), str(APP_DIR / "tplayer.py"), "--hover"]
+
+
+def hover_autostart_enabled() -> bool:
+    """The hover preview is on when it starts with Windows: one switch for T-Player's menu and the tray icon."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, RUN_NAME)
+        return True
+    except OSError:
+        return False
+
+
+def set_hover_autostart(on: bool) -> None:
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        if on:
+            winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, subprocess.list2cmdline(hover_command()))
+        else:
+            try:
+                winreg.DeleteValue(key, RUN_NAME)
+            except FileNotFoundError:
+                pass
+
+
+def _hover_socket():
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtNetwork import QLocalSocket
+    if QCoreApplication.instance() is None:
+        QCoreApplication(sys.argv[:1])   # local sockets need an application object
+    socket = QLocalSocket()
+    socket.connectToServer(HOVER_SERVER)
+    return socket if socket.waitForConnected(300) else None
+
+
+def hover_running() -> bool:
+    socket = _hover_socket()
+    if socket:
+        socket.abort()
+    return socket is not None
+
+
+def start_hover() -> None:
+    if not hover_running():
+        subprocess.Popen(hover_command(), cwd=str(APP_DIR), creationflags=DETACHED, close_fds=True)
+
+
+def stop_hover() -> None:
+    socket = _hover_socket()
+    if socket:
+        socket.write(b"quit")
+        socket.flush()
+        socket.waitForBytesWritten(300)
+        socket.disconnectFromServer()
 
 
 def register_with_windows(remove: bool = False) -> None:
@@ -946,7 +1049,18 @@ def register_with_windows(remove: bool = False) -> None:
         delete_value(APPROVED, THUMBNAIL_CLSID)
         for ext in ASSOCIATE_EXTS:
             delete_value(rf"Software\Classes\{ext}\OpenWithProgids", PROG_ID)
-        notes = ["T-Player removed from Windows' app lists and thumbnails."]
+        for ext in VIDEO_EXTS:                       # only the thumbnail entries that are T-Player's
+            slot = rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}"
+            try:
+                with winreg.OpenKey(hkcu, slot) as key:
+                    ours = winreg.QueryValueEx(key, "")[0] == THUMBNAIL_CLSID
+            except OSError:
+                ours = False
+            if ours:
+                delete_tree(slot)
+        set_hover_autostart(False)
+        stop_hover()
+        notes = ["T-Player removed from Windows' app lists, thumbnails and hover preview."]
     else:
         if not (APP_DIR / "T-Player.exe").exists():
             raise SystemExit("T-Player.exe is missing - run setup.cmd first.")
@@ -963,11 +1077,17 @@ def register_with_windows(remove: bool = False) -> None:
         for path, name, data in entries:
             with winreg.CreateKeyEx(hkcu, path, 0, winreg.KEY_SET_VALUE) as key:
                 winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
+        set_hover_autostart(True)
+        notes.append("Hover preview is on: rest the mouse on a video in File Explorer (it starts with Windows; "
+                     "T-Player or a new sign-in starts it now).")
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)   # SHCNE_ASSOCCHANGED: Explorer re-reads
     print("\n".join(notes))
 
 
 def main() -> int:
+    if "--hover" in sys.argv:                      # the background hover preview for File Explorer
+        import hover
+        return hover.run(sys.modules[__name__])
     if "--register" in sys.argv or "--unregister" in sys.argv:
         register_with_windows(remove="--unregister" in sys.argv)
         return 0
@@ -980,6 +1100,8 @@ def main() -> int:
     files = [a for a in sys.argv[1:] if not a.startswith("--")]
     if files:
         QTimer.singleShot(0, lambda: backend.openRequested.emit(files[0]))
+    if hover_autostart_enabled():                  # keep the hover preview running while it's switched on
+        QTimer.singleShot(2000, start_hover)
     return app.exec()
 
 

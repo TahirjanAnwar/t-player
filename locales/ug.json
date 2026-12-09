@@ -82,5 +82,10 @@
   "upd_fetch_failed": "GitHub قا ئۇلانغىلى بولمىدى: {error}",
   "upd_pull_failed": "يېڭىلانمىنى ئورناتقىلى بولمىدى: {error}",
   "upd_pip_failed": "يېڭى بوغچىلارنى ئورنىتىش مەغلۇپ بولدى: {error}",
-  "upd_build_failed": "T-Player پروگرامما ھۆججەتلىرىنى قايتا ياساش مەغلۇپ بولدى: {error}"
+  "upd_build_failed": "T-Player پروگرامما ھۆججەتلىرىنى قايتا ياساش مەغلۇپ بولدى: {error}",
+  "open_pictures": "ساقلانغان رەسىملەر قىسقۇچىنى ئېچىش",
+  "hover_preview": "سىننى ئالدىن كۆرۈش",
+  "hover_tray": "T-Player: ھۆججەت باشقۇرغۇچتا چاشقىنەكنى سىن ئۈستىدە توختىتىپ ئالدىن كۆرۈڭ",
+  "hover_off": "ئالدىن كۆرسىتىشنى تاقاش",
+  "open_tplayer": "T-Player نى ئېچىش"
 }

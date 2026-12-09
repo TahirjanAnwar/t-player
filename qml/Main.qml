@@ -991,11 +991,21 @@ ApplicationWindow {
         }
         MenuSeparator {}
         MItem { text: win.tr("save_frame"); enabled: win.hasMedia && player.hasVideo; onTriggered: win.saveFrame() }
+        MItem { text: win.tr("open_pictures"); onTriggered: backend.openPicturesFolder() }
         MItem { text: win.tr("media_info"); enabled: win.hasMedia; onTriggered: win.infoOpen = !win.infoOpen }
         MItem { text: win.tr("show_in_folder"); enabled: win.hasMedia; onTriggered: backend.showInFolder(backend.currentPath) }
         MenuSeparator {}
         MItem { text: win.tr("repeat"); checkable: true; checked: backend.repeat; onToggled: backend.repeat = checked }
         MItem { text: win.tr("always_on_top"); checkable: true; checked: backend.onTop; onToggled: backend.onTop = checked }
+        MItem {
+            text: win.tr("hover_preview")
+            checkable: true
+            checked: backend.hoverPreview
+            onToggled: {
+                backend.hoverPreview = checked
+                checked = Qt.binding(function() { return backend.hoverPreview })
+            }
+        }
         Menu {
             id: languageMenu
             title: win.tr("language")

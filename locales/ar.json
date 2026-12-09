@@ -82,5 +82,10 @@
   "upd_fetch_failed": "تعذّر الوصول إلى GitHub: {error}",
   "upd_pull_failed": "تعذّر تثبيت التحديث: {error}",
   "upd_pip_failed": "فشل تثبيت الحزم الجديدة: {error}",
-  "upd_build_failed": "تعذّرت إعادة بناء ملفات برنامج T-Player: {error}"
+  "upd_build_failed": "تعذّرت إعادة بناء ملفات برنامج T-Player: {error}",
+  "open_pictures": "فتح مجلد الصور المحفوظة",
+  "hover_preview": "معاينة الفيديو عند المرور",
+  "hover_tray": "T-Player: أبقِ الماوس فوق فيديو في مستكشف الملفات لمعاينته",
+  "hover_off": "إيقاف المعاينة عند مرور الماوس",
+  "open_tplayer": "فتح T-Player"
 }

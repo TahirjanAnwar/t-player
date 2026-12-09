@@ -11,9 +11,11 @@ without Microsoft's paid "HEVC Video Extensions". It plays almost every other fo
 - **Remembers settings.** It keeps the volume, window size and language, and where you stopped in videos
   longer than 2 minutes.
 - **Extras:** frame-by-frame stepping, speed 0.25× to 2×, audio track and subtitle choice, video info,
-  and saving the frame on screen as a PNG.
+  and saving the frame on screen as a PNG. *Open saved pictures folder* in the menu takes you to those pictures.
 - **Five languages:** English, Uyghur, Turkish, Arabic and Dutch.
-- **Thumbnails.** HEVC videos show a frame as their thumbnail in File Explorer.
+- **Thumbnails.** Every video type (MP4, MOV, AVI, MPG, MKV, WMV and more) shows a frame as its thumbnail in
+  File Explorer, HEVC included.
+- **Hover preview.** Rest the mouse on a video in File Explorer and it plays 8 seconds of it, like on YouTube.
 - **Updates.** A *Check for updates* button installs new versions from GitHub.
 
 The icon is the sky blue of the Kök Bayraq, the flag of East Turkistan (#0099FF), with a white play symbol.
@@ -61,12 +63,28 @@ To undo the registration: `.venv\Scripts\python.exe tplayer.py --unregister`.
 Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so they just show the app's icon.
 `--register` also switches on T-Player's own thumbnails:
 
-- **What you see.** Videos that open with T-Player show a frame from about 1 second in as their thumbnail.
+- **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
 - **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. It needs FFmpeg
   (`winget install Gyan.FFmpeg`).
 - **Safety.** Windows runs it in its separate thumbnail process, not inside Explorer, and it only reads the videos.
 - **Speed.** A 4K HEVC clip takes about half a second the first time, then Windows keeps the thumbnail.
+- **Still the icon?** Windows may remember an old "no picture" result for a folder. Press **F5** in that folder.
+  A file that still fails is listed with the reason in `thumbnails.log` next to the app.
+- **TypeScript files.** `.ts` files that are TypeScript code rather than video are left alone.
 - **Turning it off.** `--unregister` removes it together with the rest.
+
+## Hover preview in File Explorer
+
+Rest the mouse on a video in a File Explorer window for half a second, and a small window plays 8 seconds of it
+without sound. On longer videos it starts about 20 % in, which skips black or shaky starts.
+
+- **Where it shows.** With extra large icons it sits right on the thumbnail. In other views it appears beside
+  the video, at 400 × 225.
+- **Clicks still work.** The preview lets clicks through, so double-clicking still opens the video.
+- **Leaving it.** Move the mouse away or click, and it closes.
+- **Running it.** It runs in the background, starts with Windows and has a T-Player icon in the taskbar tray.
+  Right-click that icon to turn it off, or use *Preview videos on hover* in T-Player's menu. Opening T-Player
+  starts it again if it is switched on.
 
 ## Keyboard
 
@@ -102,6 +120,7 @@ Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so
 |---|---|
 | `tplayer.py` | The app: files and folders, settings, languages, Windows integration |
 | `qml/Main.qml` | The window and its controls |
+| `hover.py`, `qml/HoverPreview.qml` | The hover preview for File Explorer (`T-Player.exe --hover`) |
 | `locales/*.json` | The texts in each language |
 | `launcher/TPlayerLauncher.cs` | Source of `T-Player.exe`, built by `setup.cmd` with Windows' own C# compiler |
 | `launcher/TPlayerThumbnails.cs` | Source of `TPlayerThumbnails.dll`, the File Explorer thumbnails |

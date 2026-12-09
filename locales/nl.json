@@ -82,5 +82,10 @@
   "upd_fetch_failed": "GitHub is niet bereikbaar: {error}",
   "upd_pull_failed": "De update kon niet worden geïnstalleerd: {error}",
   "upd_pip_failed": "Het installeren van nieuwe pakketten is mislukt: {error}",
-  "upd_build_failed": "Het opnieuw bouwen van de programmabestanden van T-Player is mislukt: {error}"
+  "upd_build_failed": "Het opnieuw bouwen van de programmabestanden van T-Player is mislukt: {error}",
+  "open_pictures": "Map met opgeslagen afbeeldingen openen",
+  "hover_preview": "Voorbeeld bij aanwijzen",
+  "hover_tray": "T-Player: houd de muis op een video in Verkenner om hem te bekijken",
+  "hover_off": "Bekijken bij aanwijzen uitzetten",
+  "open_tplayer": "T-Player openen"
 }

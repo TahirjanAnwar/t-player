@@ -7,5 +7,6 @@ build-new/
 settings.json
 settings.tmp
 t-player.log
+thumbnails.log
 __pycache__/
 *.pyc

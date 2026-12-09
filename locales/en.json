@@ -82,5 +82,10 @@
   "upd_fetch_failed": "Couldn't reach GitHub: {error}",
   "upd_pull_failed": "The update couldn't be installed: {error}",
   "upd_pip_failed": "Installing new packages failed: {error}",
-  "upd_build_failed": "Rebuilding T-Player's program files failed: {error}"
+  "upd_build_failed": "Rebuilding T-Player's program files failed: {error}",
+  "open_pictures": "Open saved pictures folder",
+  "hover_preview": "Preview videos on hover",
+  "hover_tray": "T-Player: rest the mouse on a video in File Explorer to preview it",
+  "hover_off": "Turn off hover preview",
+  "open_tplayer": "Open T-Player"
 }

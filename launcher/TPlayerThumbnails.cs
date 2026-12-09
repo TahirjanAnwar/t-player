@@ -17,7 +17,7 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyProduct("T-Player")]
 [assembly: AssemblyCompany("T-production")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace TPlayer
@@ -54,14 +54,20 @@ namespace TPlayer
         {
             hbitmap = IntPtr.Zero;
             alphaType = WTSAT_RGB;
-            string temp = null;
+            string temp = null, name = "?";
+            var clock = Stopwatch.StartNew();
             try
             {
-                string source = SourceFile(out temp);
+                string source = SourceFile(out temp, out name);
                 byte[] picture = Frame(source, (int)Math.Max(32, Math.Min(cx, 2560)));
                 using (var memory = new MemoryStream(picture))
                 using (var image = new Bitmap(memory))
                     hbitmap = image.GetHbitmap();
+            }
+            catch (Exception error)
+            {
+                Log(name + " | " + cx + " px | " + clock.ElapsedMilliseconds + " ms | " + error.Message);
+                throw;
             }
             finally
             {
@@ -78,22 +84,62 @@ namespace TPlayer
         }
 
         // The video's own path when Windows tells it, otherwise a temporary copy of its start and end.
-        string SourceFile(out string temp)
+        string SourceFile(out string temp, out string name)
         {
             temp = null;
             if (stream == null)
                 throw new COMException("Not initialised", E_FAIL);
             System.Runtime.InteropServices.ComTypes.STATSTG stat;
             stream.Stat(out stat, 0);
-            string name = stat.pwcsName ?? "";
+            name = stat.pwcsName ?? "";
+            string ext = "";
+            try { ext = Path.GetExtension(name); } catch (ArgumentException) { }
+            // .ts is also used for TypeScript code: only MPEG transport streams (packets starting 0x47) are videos.
+            if (ext.Equals(".ts", StringComparison.OrdinalIgnoreCase) && !IsTransportStream())
+                throw new COMException("not a video (a .ts code file)", E_FAIL);
             if (Environment.GetEnvironmentVariable("TPLAYER_THUMBS_STREAM_ONLY") == null
                 && name.Length > 3 && Path.IsPathRooted(name) && File.Exists(name))
                 return name;
-            string ext = "";
-            try { ext = Path.GetExtension(name); } catch (ArgumentException) { }
             temp = Path.Combine(Path.GetTempPath(), "T-Player thumbnail " + Guid.NewGuid().ToString("N") + ext);
             CopyStartAndEnd(stat.cbSize, temp);
             return temp;
+        }
+
+        bool IsTransportStream()
+        {
+            var head = new byte[400];
+            IntPtr read = Marshal.AllocCoTaskMem(4);
+            try
+            {
+                stream.Seek(0, 0, IntPtr.Zero);
+                stream.Read(head, head.Length, read);
+                int got = Marshal.ReadInt32(read);
+                return (got >= 377 && head[0] == 0x47 && head[188] == 0x47)          // .ts: 188-byte packets
+                    || (got >= 389 && head[4] == 0x47 && head[196] == 0x47);         // .m2ts style: 192-byte packets
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(read);
+            }
+        }
+
+        // Failures go to thumbnails.log next to this DLL, so a video without a picture can be explained.
+        static readonly object LogLock = new object();
+
+        static void Log(string line)
+        {
+            try
+            {
+                string log = Path.Combine(Path.GetDirectoryName(typeof(ThumbnailProvider).Assembly.Location), "thumbnails.log");
+                lock (LogLock)
+                {
+                    var info = new FileInfo(log);
+                    if (info.Exists && info.Length > 256 * 1024)
+                        info.Delete();
+                    File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
+                }
+            }
+            catch (Exception) { }   // logging must never break a thumbnail
         }
 
         void CopyStartAndEnd(long size, string target)
