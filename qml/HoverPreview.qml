@@ -10,19 +10,33 @@ Rectangle {
     property url fileUrl
     property real startMs: 0
     property bool announced: false
+    property bool jumped: false
     readonly property real segmentMs: 8000
 
     function start() {
         announced = false
+        jumped = false
         startMs = 0
         player.source = fileUrl
         player.play()
+        fallback.restart()
     }
     function stop() {
+        fallback.stop()
         player.stop()
         player.source = ""
         announced = false
     }
+    function announce() {
+        if (!announced) {
+            announced = true
+            fallback.stop()
+            ready()
+        }
+    }
+
+    // if the jump into the video takes long, show the preview anyway
+    Timer { id: fallback; interval: 2000; onTriggered: if (player.playbackState === MediaPlayer.PlayingState) root.announce() }
     function clock(ms) {
         var t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60
         var two = function(n) { return (n < 10 ? "0" : "") + n }
@@ -33,21 +47,21 @@ Rectangle {
         id: player
         videoOutput: video
         audioOutput: AudioOutput { muted: true }
-        onDurationChanged: {
-            if (duration > 0) {
-                // longer videos: skip the start, which is often black or shaky
+        // Longer videos skip the start, which is often black or shaky. The jump has to wait until playback is
+        // really running (BufferedMedia); a jump made while the video is still loading is ignored.
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.BufferedMedia && !root.jumped && duration > 0) {
+                root.jumped = true
                 root.startMs = duration > 20000 ? Math.round(duration * 0.2) : 0
                 if (root.startMs > 0)
                     setPosition(root.startMs)
             }
         }
         onPositionChanged: {
-            if (!root.announced && playbackState === MediaPlayer.PlayingState
-                    && position > 0 && position >= root.startMs) {
-                root.announced = true
-                root.ready()
-            }
-            if (duration > 0 && position >= Math.min(duration - 250, root.startMs + root.segmentMs))
+            if (!root.announced && root.jumped && playbackState === MediaPlayer.PlayingState
+                    && position > 0 && position >= root.startMs - 100)
+                root.announce()
+            if (root.jumped && duration > 0 && position >= Math.min(duration - 250, root.startMs + root.segmentMs))
                 setPosition(root.startMs)          // play the same 8 seconds again while the mouse stays
         }
     }

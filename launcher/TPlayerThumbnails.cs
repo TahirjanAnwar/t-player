@@ -152,9 +152,61 @@ namespace TPlayer
                 if (size > head && sparse)
                 {
                     long start = Math.Max(head, size - TailBytes);
-                    file.SetLength(size);            // the gap in between takes no disk space
+                    file.SetLength(size);            // the gaps in between take no disk space
                     CopyRange(file, start, size - start);
+                    // MP4 / MOV: the index ("moov") can sit anywhere, e.g. Samsung phones put 22 MB of
+                    // their own data after it. Copy it from where it really is.
+                    long moov, moovLength;
+                    if (FindTopBox(size, "moov", out moov, out moovLength) && moovLength < (512L << 20))
+                    {
+                        long from = Math.Max(moov, head), to = Math.Min(moov + moovLength, start);
+                        if (to > from)
+                            CopyRange(file, from, to - from);
+                    }
                 }
+            }
+        }
+
+        // Walks the top-level boxes of an MP4 / MOV file (each starts with its size and a 4-letter type).
+        bool FindTopBox(long size, string type, out long offset, out long length)
+        {
+            offset = length = 0;
+            var header = new byte[16];
+            IntPtr read = Marshal.AllocCoTaskMem(4);
+            try
+            {
+                long position = 0;
+                for (int boxes = 0; boxes < 200 && position + 8 <= size; boxes++)
+                {
+                    stream.Seek(position, 0, IntPtr.Zero);
+                    stream.Read(header, 16, read);
+                    if (Marshal.ReadInt32(read) < 8)
+                        return false;
+                    long boxSize = ((long)header[0] << 24) | ((long)header[1] << 16) | ((long)header[2] << 8) | header[3];
+                    string boxType = System.Text.Encoding.ASCII.GetString(header, 4, 4);
+                    if (boxSize == 1)                // 64-bit size follows the type
+                    {
+                        boxSize = 0;
+                        for (int i = 8; i < 16; i++)
+                            boxSize = (boxSize << 8) | header[i];
+                    }
+                    else if (boxSize == 0)           // the box runs to the end of the file
+                        boxSize = size - position;
+                    if (boxSize < 8 || position + boxSize > size + 8)
+                        return false;                // not an MP4 / MOV layout
+                    if (boxType == type)
+                    {
+                        offset = position;
+                        length = Math.Min(boxSize, size - position);
+                        return true;
+                    }
+                    position += boxSize;
+                }
+                return false;
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(read);
             }
         }
 

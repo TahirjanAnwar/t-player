@@ -68,8 +68,12 @@ Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so
   (`winget install Gyan.FFmpeg`).
 - **Safety.** Windows runs it in its separate thumbnail process, not inside Explorer, and it only reads the videos.
 - **Speed.** A 4K HEVC clip takes about half a second the first time, then Windows keeps the thumbnail.
-- **Still the icon?** Windows may remember an old "no picture" result for a folder. Press **F5** in that folder.
-  A file that still fails is listed with the reason in `thumbnails.log` next to the app.
+- **Repairs itself.** Windows can remember an old "no picture" result and then keep showing the app's icon.
+  While the hover preview runs, T-Player fills in any video thumbnails missing from the folders open in
+  File Explorer, one by one in the background. F5 in a folder also helps.
+- **Not inside ZIP files.** Videos that are still inside a ZIP never get a thumbnail or a preview: Windows doesn't
+  allow it there. Extract the ZIP first.
+- **Failures.** A file that still fails is listed with the reason in `thumbnails.log` next to the app.
 - **TypeScript files.** `.ts` files that are TypeScript code rather than video are left alone.
 - **Turning it off.** `--unregister` removes it together with the rest.
 

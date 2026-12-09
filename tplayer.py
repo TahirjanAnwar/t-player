@@ -21,7 +21,7 @@ from pathlib import Path
 
 APP_NAME = "T-Player"
 APP_ID = "TProduction.TPlayer"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 APP_DIR = Path(__file__).resolve().parent
 SETTINGS_PATH = APP_DIR / "settings.json"
 LOG_PATH = APP_DIR / "t-player.log"

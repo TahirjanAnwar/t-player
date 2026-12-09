@@ -26,6 +26,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+DEBUG = bool(os.environ.get("TPLAYER_HOVER_DEBUG"))   # log every step to t-player.log
 HOVER_DELAY = 0.5           # seconds the mouse rests on a video before its preview starts
 POPUP_SIZE = (400, 225)     # the preview's size when it can't sit on a big thumbnail
 OVERLAY_MIN = 200           # items at least this wide (extra large icons) get the preview on their thumbnail
@@ -61,6 +62,43 @@ def explorer_window_at(x: int, y: int) -> int:
     return int(root) if name.value == "CabinetWClass" else 0
 
 
+SIIGBF_THUMBNAILONLY = 0x08
+SIIGBF_INCACHEONLY = 0x10
+
+
+def make_thumbnailer():
+    """thumbnail(path, flags) -> True when Windows has (or now made) a 256 px thumbnail for the file."""
+    import comtypes
+    from comtypes import COMMETHOD, GUID, HRESULT, IUnknown
+
+    class SIZE(ctypes.Structure):
+        _fields_ = [("cx", ctypes.c_long), ("cy", ctypes.c_long)]
+
+    class IShellItemImageFactory(IUnknown):
+        _iid_ = GUID("{BCC18B79-BA16-442F-80C4-8A59C30C463B}")
+        _methods_ = [COMMETHOD([], HRESULT, "GetImage", (["in"], SIZE, "size"), (["in"], ctypes.c_int, "flags"),
+                               (["out"], ctypes.POINTER(wt.HBITMAP), "bitmap"))]
+
+    shell32, gdi32 = ctypes.windll.shell32, ctypes.windll.gdi32
+    create = shell32.SHCreateItemFromParsingName
+    create.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(GUID),
+                       ctypes.POINTER(ctypes.POINTER(IShellItemImageFactory))]
+    create.restype = HRESULT
+    gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]
+
+    def thumbnail(path: str, flags: int) -> bool:
+        factory = ctypes.POINTER(IShellItemImageFactory)()
+        try:
+            create(path, None, ctypes.byref(IShellItemImageFactory._iid_), ctypes.byref(factory))
+            bitmap = factory.GetImage(SIZE(256, 256), flags)
+        except (OSError, comtypes.COMError):
+            return False
+        gdi32.DeleteObject(bitmap)
+        return True
+
+    return thumbnail
+
+
 class Finder(threading.Thread):
     """Answers "which video is at this point of this Explorer window?" away from the window's thread."""
 
@@ -71,6 +109,11 @@ class Finder(threading.Thread):
         self.deliver = deliver
         self.log = log
         self.listings: dict[str, tuple[float, list[str]]] = {}
+        # thumbnail repair: videos in open folders that Windows has no thumbnail for
+        self.repair_queue: list[str] = []
+        self.checked: set[str] = set()
+        self.folders_seen: dict[str, float] = {}
+        self.next_folder_scan = 0.0
 
     def run(self):
         try:
@@ -89,16 +132,32 @@ class Finder(threading.Thread):
         except Exception as error:  # noqa: BLE001
             self.log(f"hover: can't reach File Explorer: {error!r}")
             return
+        try:
+            thumbnail = make_thumbnailer()
+        except Exception as error:  # noqa: BLE001
+            self.log(f"hover: thumbnail repair unavailable: {error!r}")
+            thumbnail = None
         while True:
-            job = self.jobs.get()
+            try:
+                job = self.jobs.get(timeout=1.0)
+            except queue.Empty:           # nobody is hovering: repair a missing thumbnail, if there is one
+                if thumbnail:
+                    try:
+                        self.repair_step(shell, thumbnail)
+                    except Exception as error:  # noqa: BLE001
+                        self.log(f"hover: thumbnail repair failed: {error!r}")
+                continue
             if job is None:
                 return
             ticket, x, y, window = job
+            started = time.monotonic()
             try:
                 found = self.find(uia, walker, shell, tagPOINT(x, y), window)
             except Exception as error:  # noqa: BLE001 - Explorer can refuse or change at any moment
                 self.log(f"hover: lookup failed: {error!r}")
                 found = None
+            if DEBUG:
+                self.log(f"hover: lookup #{ticket} at {x},{y} -> {found} ({(time.monotonic() - started) * 1000:.0f} ms)")
             self.deliver(ticket, found)
 
     def find(self, uia, walker, shell, point, window):
@@ -144,6 +203,40 @@ class Finder(threading.Thread):
                 if os.path.splitext(path)[1].lower() in self.video_exts and os.path.isfile(path):
                     return path
         return None
+
+    def repair_step(self, shell, thumbnail):
+        """Windows can remember "no thumbnail" for a video (for example from before T-Player made thumbnails)
+        and then never asks again, so the file keeps showing the app's icon until F5. Here: one video at a time
+        from the folders open in File Explorer; a video without a saved thumbnail gets one made, and Explorer
+        is told to redraw just that file."""
+        now = time.monotonic()
+        if now >= self.next_folder_scan:
+            self.next_folder_scan = now + 3
+            windows = shell.Windows()
+            for i in range(windows.Count):
+                try:
+                    where = str(windows.Item(i).Document.Folder.Self.Path)
+                except Exception:  # noqa: BLE001 - a window that is closing, or not a folder
+                    continue
+                if os.path.isdir(where) and now - self.folders_seen.get(where, -1e9) > 120:
+                    self.folders_seen[where] = now
+                    videos = [os.path.join(where, n) for n in sorted(self.listing(where))
+                              if os.path.splitext(n)[1].lower() in self.video_exts][:400]
+                    self.repair_queue.extend(v for v in videos if v not in self.checked)
+        while self.repair_queue:
+            path = self.repair_queue.pop(0)
+            if path in self.checked or not os.path.isfile(path):
+                continue
+            self.checked.add(path)
+            if thumbnail(path, SIIGBF_THUMBNAILONLY | SIIGBF_INCACHEONLY):
+                continue                  # Windows has it already: look at the next one
+            started = time.monotonic()
+            made = thumbnail(path, SIIGBF_THUMBNAILONLY)
+            if made:
+                ctypes.windll.shell32.SHChangeNotify(0x00002000, 0x0005, ctypes.c_wchar_p(path), None)  # UPDATEITEM
+            if DEBUG:
+                self.log(f"hover: repaired thumbnail of {path}: {made} ({(time.monotonic() - started) * 1000:.0f} ms)")
+            return                        # one made thumbnail per step keeps hover lookups quick
 
     def listing(self, folder: str) -> list[str]:
         now = time.monotonic()
@@ -205,6 +298,8 @@ class HoverPreview(QObject):
             return
         self.asked = True
         window = explorer_window_at(x, y)
+        if DEBUG:
+            self.tp.log(f"hover: mouse resting at {x},{y}, File Explorer window: {window}")
         if window:
             self.ticket += 1
             self.asked_at = (x, y)
@@ -216,6 +311,8 @@ class HoverPreview(QObject):
 
     def on_found(self, ticket: int, found):
         if ticket != self.ticket or not found or self.current or self.last != self.asked_at:
+            if DEBUG and found:
+                self.tp.log(f"hover: #{ticket} not shown (now #{self.ticket}, mouse {self.last} vs {self.asked_at})")
             return                    # the mouse has moved on, or this isn't a video
         self.current = found
         self.place(found["rect"])
@@ -226,6 +323,8 @@ class HoverPreview(QObject):
         if self.current:              # shown only once the first frame is there: no black flash
             self.view.show()
             self.view.raise_()
+            if DEBUG:
+                self.tp.log(f"hover: showing {self.current['path']} at {self.view.geometry()}")
 
     def close(self):
         self.current = None
