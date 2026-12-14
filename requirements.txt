@@ -4,3 +4,6 @@
 PySide6-Addons==6.12.0
 # Hover preview: finds the video under the mouse in File Explorer (UI Automation and Shell windows).
 comtypes==1.5.0
+# FFmpeg for File Explorer thumbnails (TPlayerThumbnails.dll): a full ffmpeg.exe, so every video type gets a
+# picture, Apple ProRes and HEVC included, without installing FFmpeg separately.
+imageio-ffmpeg==0.8.2

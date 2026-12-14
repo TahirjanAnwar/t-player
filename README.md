@@ -33,7 +33,7 @@ You need Windows 10 or 11, [Python 3.12](https://www.python.org/downloads/) and
 
    A ZIP download from GitHub works too, but then ET Player can't update itself.
 2. Double-click **`setup.cmd`** in the `ET-Player` folder. It does five things:
-   - installs Qt for Python into `.venv` (about 350 MB)
+   - installs Qt for Python and FFmpeg into `.venv` (about 450 MB; nothing to install yourself)
    - builds `T-Player.exe` and the thumbnail add-on
    - puts ET Player on the desktop and in the Start menu
    - switches on video thumbnails and the hover preview in File Explorer (whichever app opens your videos)
@@ -47,6 +47,14 @@ shows a blue **Update available** button, and a blue dot appears on `⋯`. You c
 
 **Install update** gets the new version with `git pull`, installs new packages if the update needs them, and
 rebuilds `T-Player.exe` or the thumbnail add-on if they changed. Then ET Player restarts with the same video.
+
+When an update needs it, the restarted ET Player also redoes the File Explorer set-up once, just as `setup.cmd`
+does: thumbnails (with the FFmpeg that came with the update), the hover preview, and the desktop and Start menu
+shortcuts with the current name and logo. Nobody has to run anything by hand. It never turns back on what
+`--unregister` removed.
+
+If an antivirus removes a freshly rebuilt `T-Player.exe` (it isn't signed), ET Player puts the previous one back,
+so the shortcuts keep working.
 
 ## Make ET Player your video player
 
@@ -62,12 +70,12 @@ To undo the registration: `.venv\Scripts\python.exe tplayer.py --unregister`.
 ## Thumbnails in File Explorer
 
 Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so they just show the app's icon.
-`--register` (which `setup.cmd` runs) also switches on ET Player's own thumbnails. If you set up ET Player
-before this, and videos such as Apple ProRes `.mov` files show no picture, run it once. How it works:
+`--register` (which `setup.cmd` runs, and ET Player itself after an update that needs it) also switches on
+ET Player's own thumbnails. How it works:
 
 - **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
-- **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. It needs FFmpeg
-  (`winget install Gyan.FFmpeg`).
+- **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. FFmpeg comes with ET Player: `setup.cmd`
+  and updates install the `imageio-ffmpeg` package, a full `ffmpeg.exe` (Apple ProRes, HEVC, AV1 and more).
 - **Safety.** It only reads the videos. It runs inside File Explorer: newer Windows 11 builds won't start an
   add-on installed for one user in their separate thumbnail process. The decoding itself happens in FFmpeg's own
   process, which is stopped after 20 seconds, and any error just leaves that video without a picture.
@@ -142,4 +150,5 @@ The video engine is Qt Multimedia with its built-in FFmpeg (LGPL), from
 ## License
 
 ET Player's own code is under the [MIT License](LICENSE). You may use, change and share it, as long as you keep
-the copyright notice. Qt for Python and FFmpeg, which `setup.cmd` installs, keep their own licenses (LGPL).
+the copyright notice. Qt for Python and its FFmpeg, which `setup.cmd` installs, keep their own licenses (LGPL);
+so does the `ffmpeg.exe` from imageio-ffmpeg that makes the thumbnails (GPL).
