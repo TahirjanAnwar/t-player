@@ -32,10 +32,11 @@ You need Windows 10 or 11, [Python 3.12](https://www.python.org/downloads/) and
    ```
 
    A ZIP download from GitHub works too, but then ET Player can't update itself.
-2. Double-click **`setup.cmd`** in the `ET-Player` folder. It does four things:
+2. Double-click **`setup.cmd`** in the `ET-Player` folder. It does five things:
    - installs Qt for Python into `.venv` (about 350 MB)
    - builds `T-Player.exe` and the thumbnail add-on
    - puts ET Player on the desktop and in the Start menu
+   - switches on video thumbnails and the hover preview in File Explorer (whichever app opens your videos)
    - asks whether videos should open in ET Player with a double-click
 
 ## Updates
@@ -51,7 +52,7 @@ rebuilds `T-Player.exe` or the thumbnail add-on if they changed. Then ET Player 
 
 Windows doesn't let an app make itself the default, so you choose it once:
 
-1. Run `.venv\Scripts\python.exe tplayer.py --register`. `setup.cmd` does this when you answer **Y**.
+1. Run `.venv\Scripts\python.exe tplayer.py --register`. `setup.cmd` does this for you.
    It only adds ET Player to *your* user's app lists.
 2. In **Settings › Apps › Default apps › Video player**, choose **ET Player**.
 
@@ -61,7 +62,8 @@ To undo the registration: `.venv\Scripts\python.exe tplayer.py --unregister`.
 ## Thumbnails in File Explorer
 
 Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so they just show the app's icon.
-`--register` also switches on ET Player's own thumbnails:
+`--register` (which `setup.cmd` runs) also switches on ET Player's own thumbnails. If you set up ET Player
+before this, and videos such as Apple ProRes `.mov` files show no picture, run it once. How it works:
 
 - **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
 - **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. It needs FFmpeg

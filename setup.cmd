@@ -31,11 +31,14 @@ if errorlevel 1 (
 set "TP_DIR=%~dp0"
 powershell -NoProfile -Command "$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item (Join-Path $folder 'T-Player.lnk') -ErrorAction SilentlyContinue; $link = $shell.CreateShortcut((Join-Path $folder 'ET Player.lnk')); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); $link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; $link.Save() }"
 echo.
+rem Thumbnails and the hover preview work whichever app opens videos, so they are always switched on.
+rem This also lists ET Player under "Open with"; it doesn't make it the default (only the user can).
+".venv\Scripts\python.exe" tplayer.py --register
+echo.
 echo Setup finished. Start ET Player from the desktop or the Start menu.
 echo.
 choice /c YN /m "Open videos in ET Player with a double-click"
 if errorlevel 2 goto end
-".venv\Scripts\python.exe" tplayer.py --register
 start "" ms-settings:defaultapps
 echo In the Settings window: click "Video player" and choose ET Player.
 :end
