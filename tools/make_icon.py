@@ -1,22 +1,32 @@
-"""Draws assets/t-player.png and assets/t-player.ico. Needs Pillow (pip install Pillow); only used to make the icon."""
+"""Draws assets/t-player.png and assets/t-player.ico. Needs Pillow (pip install Pillow); only used to make the icon.
+
+The logo is East Turkistan's flag, the Kok Bayraq: a white crescent on sky blue, with a play button where the
+flag's star is."""
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = 1024                      # drawn large, then shrunk, for smooth edges
-# The sky blue of East Turkistan's flag, the Kok Bayraq (#0099FF), with a white symbol like its crescent and star.
-TOP = BOTTOM = (0, 153, 255)
+BLUE = (0, 153, 255)             # the Kok Bayraq's sky blue (#0099FF)
+WHITE = (255, 255, 255, 255)
+
+# Where things go, as parts of the icon's width. The crescent opens to the right, like the flag's.
+SHIFT = 0.045                    # the whole symbol, nudged right so crescent and play button sit centred together
+CRESCENT = {"outer": (0.385 + SHIFT, 0.5, 0.300),   # centre x, centre y, radius
+            "inner": (0.470 + SHIFT, 0.5, 0.250)}   # the circle cut out of it
+PLAY = {"cx": 0.655 + SHIFT, "cy": 0.5, "height": 0.30, "corner": 0.03}
 
 
-def gradient(size):
-    image = Image.new("RGBA", (size, size))
-    draw = ImageDraw.Draw(image)
-    for y in range(size):
-        t = y / (size - 1)
-        draw.line([(0, y), (size, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(TOP, BOTTOM)) + (255,))
-    return image
+def circle_mask(size, cx, cy, r):
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([(cx - r) * size, (cy - r) * size, (cx + r) * size, (cy + r) * size], fill=255)
+    return mask
+
+
+def crescent_mask(size):
+    return ImageChops.subtract(circle_mask(size, *CRESCENT["outer"]), circle_mask(size, *CRESCENT["inner"]))
 
 
 def rounded_triangle_mask(size, points, radius):
@@ -39,18 +49,23 @@ def rounded_triangle_mask(size, points, radius):
     return mask
 
 
+def play_mask(size):
+    height = PLAY["height"] * size
+    width = height * 0.9
+    cx, cy = PLAY["cx"] * size, PLAY["cy"] * size
+    # the triangle's centre of mass sits on (cx, cy), so it looks centred
+    left, right = cx - width / 3, cx + 2 * width / 3
+    points = [(left, cy - height / 2), (right, cy), (left, cy + height / 2)]
+    return rounded_triangle_mask(size, points, PLAY["corner"] * size)
+
+
 def make():
     icon = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     square = Image.new("L", (SIZE, SIZE), 0)
     ImageDraw.Draw(square).rounded_rectangle([0, 0, SIZE - 1, SIZE - 1], radius=round(SIZE * 0.225), fill=255)
-    icon.paste(gradient(SIZE), (0, 0), square)
-
-    height = SIZE * 0.47
-    width = height * 0.9
-    cx, cy = SIZE * 0.535, SIZE * 0.5          # nudged right so the triangle looks centred
-    points = [(cx - width / 2, cy - height / 2), (cx + width / 2, cy), (cx - width / 2, cy + height / 2)]
-    play = rounded_triangle_mask(SIZE, points, SIZE * 0.045)
-    icon.paste(Image.new("RGBA", (SIZE, SIZE), (255, 255, 255, 255)), (0, 0), play)
+    icon.paste(Image.new("RGBA", (SIZE, SIZE), BLUE + (255,)), (0, 0), square)
+    symbol = ImageChops.lighter(crescent_mask(SIZE), play_mask(SIZE))
+    icon.paste(Image.new("RGBA", (SIZE, SIZE), WHITE), (0, 0), symbol)
     return icon
 
 

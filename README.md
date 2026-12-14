@@ -1,4 +1,4 @@
-# T-Player
+# ET Player
 
 A simple video player for Windows that plays **HEVC / H.265** videos from phones, drones and cameras
 without Microsoft's paid "HEVC Video Extensions". It plays almost every other format too.
@@ -6,7 +6,7 @@ without Microsoft's paid "HEVC Video Extensions". It plays almost every other fo
 - **Uses the graphics card.** On a GTX 1070, 4K 50 fps HEVC 10-bit plays at about 0.4 % CPU.
 - **Simple screen.** The video fills the window, and the controls show when you move the mouse.
   Right-click (or `⋯`) for everything else.
-- **Opening videos.** Use *Open video*, drag a video in, or double-click videos once T-Player is your video player.
+- **Opening videos.** Use *Open video*, drag a video in, or double-click videos once ET Player is your video player.
 - **Next and previous.** Page Up / Page Down go to the next or previous video in the same folder.
 - **Remembers settings.** It keeps the volume, window size and language, and where you stopped in videos
   longer than 2 minutes.
@@ -25,43 +25,43 @@ The icon is the sky blue of the Kök Bayraq, the flag of East Turkistan (#0099FF
 You need Windows 10 or 11, [Python 3.12](https://www.python.org/downloads/) and
 [Git](https://git-scm.com/download/win).
 
-1. Get T-Player with Git, so the update button can update it later:
+1. Get ET Player with Git, so the update button can update it later:
 
    ```
-   git clone https://github.com/TahirjanAnwar/t-player.git T-Player
+   git clone https://github.com/TahirjanAnwar/t-player.git ET-Player
    ```
 
-   A ZIP download from GitHub works too, but then T-Player can't update itself.
-2. Double-click **`setup.cmd`** in the `T-Player` folder. It does four things:
+   A ZIP download from GitHub works too, but then ET Player can't update itself.
+2. Double-click **`setup.cmd`** in the `ET-Player` folder. It does four things:
    - installs Qt for Python into `.venv` (about 350 MB)
    - builds `T-Player.exe` and the thumbnail add-on
-   - puts T-Player on the desktop and in the Start menu
-   - asks whether videos should open in T-Player with a double-click
+   - puts ET Player on the desktop and in the Start menu
+   - asks whether videos should open in ET Player with a double-click
 
 ## Updates
 
-T-Player looks for a new version on GitHub a few seconds after it starts. When there is one, the start screen
+ET Player looks for a new version on GitHub a few seconds after it starts. When there is one, the start screen
 shows a blue **Update available** button, and a blue dot appears on `⋯`. You can also check yourself with
 **Check for updates**: at the bottom of the start screen, or in the `⋯` / right-click menu.
 
 **Install update** gets the new version with `git pull`, installs new packages if the update needs them, and
-rebuilds `T-Player.exe` or the thumbnail add-on if they changed. Then T-Player restarts with the same video.
+rebuilds `T-Player.exe` or the thumbnail add-on if they changed. Then ET Player restarts with the same video.
 
-## Make T-Player your video player
+## Make ET Player your video player
 
 Windows doesn't let an app make itself the default, so you choose it once:
 
 1. Run `.venv\Scripts\python.exe tplayer.py --register`. `setup.cmd` does this when you answer **Y**.
-   It only adds T-Player to *your* user's app lists.
-2. In **Settings › Apps › Default apps › Video player**, choose **T-Player**.
+   It only adds ET Player to *your* user's app lists.
+2. In **Settings › Apps › Default apps › Video player**, choose **ET Player**.
 
-Another way: right-click a video › *Open with* › *Choose another app* › T-Player › *Always use this app*.
+Another way: right-click a video › *Open with* › *Choose another app* › ET Player › *Always use this app*.
 To undo the registration: `.venv\Scripts\python.exe tplayer.py --unregister`.
 
 ## Thumbnails in File Explorer
 
 Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so they just show the app's icon.
-`--register` also switches on T-Player's own thumbnails:
+`--register` also switches on ET Player's own thumbnails:
 
 - **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
 - **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. It needs FFmpeg
@@ -69,7 +69,7 @@ Without Microsoft's HEVC codec, Windows can't show a picture for HEVC videos, so
 - **Safety.** Windows runs it in its separate thumbnail process, not inside Explorer, and it only reads the videos.
 - **Speed.** A 4K HEVC clip takes about half a second the first time, then Windows keeps the thumbnail.
 - **Repairs itself.** Windows can remember an old "no picture" result and then keep showing the app's icon.
-  While the hover preview runs, T-Player fills in any video thumbnails missing from the folders open in
+  While the hover preview runs, ET Player fills in any video thumbnails missing from the folders open in
   File Explorer, one by one in the background. F5 in a folder also helps.
 - **Not inside ZIP files.** Videos that are still inside a ZIP never get a thumbnail or a preview: Windows doesn't
   allow it there. Extract the ZIP first.
@@ -86,8 +86,8 @@ without sound. On longer videos it starts about 20 % in, which skips black or sh
   the video, at 400 × 225.
 - **Clicks still work.** The preview lets clicks through, so double-clicking still opens the video.
 - **Leaving it.** Move the mouse away or click, and it closes.
-- **Running it.** It runs in the background, starts with Windows and has a T-Player icon in the taskbar tray.
-  Right-click that icon to turn it off, or use *Preview videos on hover* in T-Player's menu. Opening T-Player
+- **Running it.** It runs in the background, starts with Windows and has an ET Player icon in the taskbar tray.
+  Right-click that icon to turn it off, or use *Preview videos on hover* in ET Player's menu. Opening ET Player
   starts it again if it is switched on.
 
 ## Keyboard
@@ -104,7 +104,7 @@ without sound. On longer videos it starts about 20 % in, which skips black or sh
 | Page Up / Page Down | Previous / next video in the folder |
 | 0 … 9 | Jump to 0 % … 90 % |
 | Home | Back to the start |
-| S | Save the frame as a picture (Pictures\T-Player) |
+| S | Save the frame as a picture (Pictures\ET Player) |
 | I | Video info |
 | Ctrl+O | Open video |
 
@@ -115,7 +115,7 @@ without sound. On longer videos it starts about 20 % in, which skips black or sh
 - **4:2:2 10-bit footage** comes from modes like Sony XAVC HS 4:2:2 and some Canon and Panasonic settings.
   A GTX 1070 can't decode it, so the processor does. In 4K this plays at about 21 frames per second,
   which looks a little choppy. *Video info* (I) shows whether the GPU or the CPU is in use.
-- **Pinning.** T-Player shows on the taskbar under its own name, so you can pin it.
+- **Pinning.** ET Player shows on the taskbar under its own name, so you can pin it.
 - **Problems.** If something goes wrong, look in `t-player.log` next to the app.
 
 ## Files
@@ -137,5 +137,5 @@ The video engine is Qt Multimedia with its built-in FFmpeg (LGPL), from
 
 ## License
 
-T-Player's own code is under the [MIT License](LICENSE). You may use, change and share it, as long as you keep
+ET Player's own code is under the [MIT License](LICENSE). You may use, change and share it, as long as you keep
 the copyright notice. Qt for Python and FFmpeg, which `setup.cmd` installs, keep their own licenses (LGPL).

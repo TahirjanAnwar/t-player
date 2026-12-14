@@ -1,4 +1,4 @@
-"""Development check: plays videos in the real T-Player window and reports what happened.
+"""Development check: plays videos in the real ET Player window and reports what happened.
 
     .venv\\Scripts\\python.exe tools\\check_playback.py OUT_DIR [--long LONG_VIDEO] video1 [video2 ...]
 

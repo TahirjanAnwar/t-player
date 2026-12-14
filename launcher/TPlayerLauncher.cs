@@ -1,4 +1,4 @@
-// T-Player.exe: starts T-Player with its own Python (.venv) and passes on the video to open.
+// T-Player.exe: starts ET Player with its own Python (.venv) and passes on the video to open.
 // setup.cmd builds it with the C# compiler that comes with Windows (.NET Framework 4), so there is
 // a real program with a name and an icon to choose under "Open with" and to pin to the taskbar.
 using System;
@@ -8,9 +8,9 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("T-Player")]
-[assembly: AssemblyDescription("T-Player video player")]
-[assembly: AssemblyProduct("T-Player")]
+[assembly: AssemblyTitle("ET Player")]
+[assembly: AssemblyDescription("ET Player video player")]
+[assembly: AssemblyProduct("ET Player")]
 [assembly: AssemblyCompany("T-production")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: AssemblyFileVersion("1.1.0.0")]
@@ -25,7 +25,7 @@ static class Launcher
         string script = Path.Combine(dir, "tplayer.py");
         if (!File.Exists(python) || !File.Exists(script))
         {
-            MessageBox.Show("T-Player isn't set up yet.\n\nRun setup.cmd in:\n" + dir, "T-Player",
+            MessageBox.Show("ET Player isn't set up yet.\n\nRun setup.cmd in:\n" + dir, "ET Player",
                             MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 1;
         }
@@ -41,7 +41,7 @@ static class Launcher
         }
         catch (Exception error)
         {
-            MessageBox.Show("T-Player couldn't start:\n" + error.Message, "T-Player",
+            MessageBox.Show("ET Player couldn't start:\n" + error.Message, "ET Player",
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }

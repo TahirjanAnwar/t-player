@@ -1,6 +1,6 @@
-"""T-Player - a simple video player that plays HEVC / H.265 (and almost anything else).
+"""ET Player - a simple video player that plays HEVC / H.265 (and almost anything else).
 
-Windows' own apps need Microsoft's paid "HEVC Video Extensions" for H.265. T-Player doesn't: Qt Multimedia
+Windows' own apps need Microsoft's paid "HEVC Video Extensions" for H.265. ET Player doesn't: Qt Multimedia
 brings its own FFmpeg. 4:2:0 HEVC and H.264 are decoded on the graphics card (D3D11VA), other formats on the CPU.
 
 Start it with T-Player.exe, or:  .venv\\Scripts\\pythonw.exe tplayer.py [video]
@@ -19,7 +19,8 @@ import time
 import traceback
 from pathlib import Path
 
-APP_NAME = "T-Player"
+APP_NAME = "ET Player"
+OLD_APP_NAMES = ("T-Player",)   # the name before; file names, registry keys and the taskbar ID below still use it
 APP_ID = "TProduction.TPlayer"
 VERSION = "1.2.1"
 APP_DIR = Path(__file__).resolve().parent
@@ -459,11 +460,11 @@ class Backend(QObject):
 
     @Slot(str)
     def restartApp(self, path: str):
-        """Starts the updated T-Player (with the same video) and closes this one."""
+        """Starts the updated ET Player (with the same video) and closes this one."""
         self._settings.save_now()
         server = getattr(self, "launch_server", None)
         if server is not None:
-            server.close()   # or the new T-Player would hand the video back to this one, which is closing
+            server.close()   # or the new ET Player would hand the video back to this one, which is closing
         exe = APP_DIR / "T-Player.exe"
         command = [str(exe)] if exe.exists() else [str(Path(sys.executable).with_name("pythonw.exe")),
                                                    str(APP_DIR / "tplayer.py")]
@@ -590,7 +591,7 @@ class Backend(QObject):
 
     @Slot()
     def openPicturesFolder(self):
-        """Opens Pictures\\T-Player, with the newest saved picture selected."""
+        """Opens Pictures\\ET Player, with the newest saved picture selected."""
         folder = self._pictures_folder()
         folder.mkdir(parents=True, exist_ok=True)
         pictures = [p for p in folder.glob("*.png") if p.is_file()]
@@ -616,7 +617,7 @@ class Backend(QObject):
 
     @Slot(QObject, float)
     def saveFrame(self, sink, position_ms: float):
-        """Saves the frame on screen as a PNG in Pictures\\T-Player (in the background: 4K PNGs take a moment)."""
+        """Saves the frame on screen as a PNG in Pictures\\ET Player (in the background: 4K PNGs take a moment)."""
         image = None
         try:
             frame = sink.videoFrame() if isinstance(sink, QVideoSink) else QVideoFrame()
@@ -768,7 +769,7 @@ def set_dark_title_bar(hwnd: int) -> None:
 
 
 def set_taskbar_identity(hwnd: int) -> None:
-    """Groups the window as T-Player on the taskbar (not as Python), so pinning it pins T-Player.exe."""
+    """Groups the window as ET Player on the taskbar (not as Python), so pinning it pins T-Player.exe."""
     exe = APP_DIR / "T-Player.exe"
     if exe.exists():
         command = f'"{exe}"'
@@ -897,7 +898,7 @@ PLAYER_SERVER = "T-Player-" + re.sub(r"\W", "", os.environ.get("USERNAME", "user
 
 
 def take_launch_lock():
-    """Two videos opened at the same moment (several picked in File Explorer) start two T-Players at once.
+    """Two videos opened at the same moment (several picked in File Explorer) start two ET Players at once.
     This lock lets them look for an open window one after the other, so only the first one makes a window."""
     if sys.platform != "win32":
         return None
@@ -919,7 +920,7 @@ def release_launch_lock(handle) -> None:
 
 
 def hand_to_open_window(files: list[str]) -> bool:
-    """True when T-Player is already open: that window gets the video (or just comes to the front), so this
+    """True when ET Player is already open: that window gets the video (or just comes to the front), so this
     launch can end instead of opening a second window that plays alongside the first."""
     socket = QLocalSocket()
     socket.connectToServer(PLAYER_SERVER)
@@ -946,7 +947,7 @@ def hand_to_open_window(files: list[str]) -> bool:
 def start_launch_server() -> QLocalServer | None:
     """Listens for later launches. Started before the window is built: what they send waits until it's ready."""
     server = QLocalServer()
-    QLocalServer.removeServer(PLAYER_SERVER)   # clears a name left behind by a T-Player that crashed
+    QLocalServer.removeServer(PLAYER_SERVER)   # clears a name left behind by an ET Player that crashed
     if not server.listen(PLAYER_SERVER):
         log(f"can't listen for other launches: {server.errorString()}")
         return None
@@ -1009,7 +1010,7 @@ def registry_entries() -> list[tuple[str, str, str]]:
     exe, icon = APP_DIR / "T-Player.exe", f'"{ICON_PATH}"'
     command = f'"{exe}" "%1"'
     entries = [
-        (rf"Software\Classes\{PROG_ID}", "", "Video (T-Player)"),
+        (rf"Software\Classes\{PROG_ID}", "", "Video (ET Player)"),
         (rf"Software\Classes\{PROG_ID}\DefaultIcon", "", icon),
         (rf"Software\Classes\{PROG_ID}\shell\open", "FriendlyAppName", APP_NAME),
         (rf"Software\Classes\{PROG_ID}\shell\open\command", "", command),
@@ -1029,21 +1030,21 @@ def registry_entries() -> list[tuple[str, str, str]]:
 
 def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str]]:
     """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class
-    that Windows runs in its separate thumbnail process. Hooked on T-Player's file type and on each extension
+    that Windows runs in its separate thumbnail process. Hooked on ET Player's file type and on each extension
     (the user's own entry there overrides Windows' thumbnailer, which can't do HEVC)."""
     clsid = rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}"
     server = {"Class": "TPlayer.ThumbnailProvider",
               "Assembly": "TPlayerThumbnails, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
               "RuntimeVersion": "v4.0.30319",
               "CodeBase": "file:///" + str(THUMBNAIL_DLL).replace("\\", "/")}
-    entries = [(clsid, "", "T-Player thumbnails"),
+    entries = [(clsid, "", "ET Player thumbnails"),
                (clsid + r"\InprocServer32", "", "mscoree.dll"),
                (clsid + r"\InprocServer32", "ThreadingModel", "Both")]
     entries += [(clsid + r"\InprocServer32", name, value) for name, value in server.items()]
     entries += [(clsid + r"\InprocServer32\1.0.0.0", name, value) for name, value in server.items()]
     entries += [(clsid + r"\Implemented Categories\{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}", "", ""),
                 (rf"Software\Classes\{PROG_ID}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID),
-                (APPROVED, THUMBNAIL_CLSID, "T-Player thumbnails"),
+                (APPROVED, THUMBNAIL_CLSID, "ET Player thumbnails"),
                 (r"Software\T-Player", "FFmpeg", ffmpeg)]
     entries += [(rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID)
                 for ext in sorted(VIDEO_EXTS)]
@@ -1066,7 +1067,7 @@ def hover_command() -> list[str]:
 
 
 def hover_autostart_enabled() -> bool:
-    """The hover preview is on when it starts with Windows: one switch for T-Player's menu and the tray icon."""
+    """The hover preview is on when it starts with Windows: one switch for ET Player's menu and the tray icon."""
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
@@ -1120,8 +1121,8 @@ def stop_hover() -> None:
 
 
 def register_with_windows(remove: bool = False) -> None:
-    """Lists T-Player under "Open with" and Settings > Apps > Default apps > Video player.
-    Windows doesn't let an app make itself the default: you pick T-Player there once."""
+    """Lists ET Player under "Open with" and Settings > Apps > Default apps > Video player.
+    Windows doesn't let an app make itself the default: you pick ET Player there once."""
     import winreg
     hkcu = winreg.HKEY_CURRENT_USER
 
@@ -1150,11 +1151,12 @@ def register_with_windows(remove: bool = False) -> None:
                      r"Software\Clients\Media\T-Player", rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}",
                      r"Software\T-Player"):
             delete_tree(path)
-        delete_value(r"Software\RegisteredApplications", APP_NAME)
+        for name in (APP_NAME,) + OLD_APP_NAMES:
+            delete_value(r"Software\RegisteredApplications", name)
         delete_value(APPROVED, THUMBNAIL_CLSID)
         for ext in ASSOCIATE_EXTS:
             delete_value(rf"Software\Classes\{ext}\OpenWithProgids", PROG_ID)
-        for ext in VIDEO_EXTS:                       # only the thumbnail entries that are T-Player's
+        for ext in VIDEO_EXTS:                       # only the thumbnail entries that are ET Player's
             slot = rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}"
             try:
                 with winreg.OpenKey(hkcu, slot) as key:
@@ -1165,12 +1167,12 @@ def register_with_windows(remove: bool = False) -> None:
                 delete_tree(slot)
         set_hover_autostart(False)
         stop_hover()
-        notes = ["T-Player removed from Windows' app lists, thumbnails and hover preview."]
+        notes = ["ET Player removed from Windows' app lists, thumbnails and hover preview."]
     else:
         if not (APP_DIR / "T-Player.exe").exists():
             raise SystemExit("T-Player.exe is missing - run setup.cmd first.")
         entries = registry_entries()
-        notes = ["T-Player is now listed under Open with and Settings > Apps > Default apps > Video player."]
+        notes = ["ET Player is now listed under Open with and Settings > Apps > Default apps > Video player."]
         ffmpeg = shutil.which("ffmpeg")
         if not THUMBNAIL_DLL.exists():
             notes.append("No thumbnails: TPlayerThumbnails.dll is missing - run setup.cmd first.")
@@ -1178,13 +1180,15 @@ def register_with_windows(remove: bool = False) -> None:
             notes.append("No thumbnails: FFmpeg isn't installed (winget install Gyan.FFmpeg), then register again.")
         else:
             entries += thumbnail_entries(ffmpeg)
-            notes.append("Videos that open with T-Player now show a frame as their thumbnail in File Explorer.")
+            notes.append("Videos that open with ET Player now show a frame as their thumbnail in File Explorer.")
+        for name in OLD_APP_NAMES:                   # or Default apps would list the player under its old name too
+            delete_value(r"Software\RegisteredApplications", name)
         for path, name, data in entries:
             with winreg.CreateKeyEx(hkcu, path, 0, winreg.KEY_SET_VALUE) as key:
                 winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
         set_hover_autostart(True)
         notes.append("Hover preview is on: rest the mouse on a video in File Explorer (it starts with Windows; "
-                     "T-Player or a new sign-in starts it now).")
+                     "ET Player or a new sign-in starts it now).")
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)   # SHCNE_ASSOCCHANGED: Explorer re-reads
     print("\n".join(notes))
 
@@ -1205,7 +1209,7 @@ def main() -> int:
     app = QGuiApplication(sys.argv)   # local sockets need an application object; build() reuses this one
     lock = take_launch_lock()
     try:
-        if hand_to_open_window(files):             # T-Player is already open: it plays this video instead
+        if hand_to_open_window(files):             # ET Player is already open: it plays this video instead
             return 0
         server = start_launch_server()
     finally:
