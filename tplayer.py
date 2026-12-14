@@ -34,6 +34,7 @@ from PySide6.QtCore import (Property, QLocale, QObject, QRect, QStandardPaths, Q
                             qInstallMessageHandler)
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage, QPalette, QWindow
 from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoFrameFormat, QVideoSink
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -460,6 +461,9 @@ class Backend(QObject):
     def restartApp(self, path: str):
         """Starts the updated T-Player (with the same video) and closes this one."""
         self._settings.save_now()
+        server = getattr(self, "launch_server", None)
+        if server is not None:
+            server.close()   # or the new T-Player would hand the video back to this one, which is closing
         exe = APP_DIR / "T-Player.exe"
         command = [str(exe)] if exe.exists() else [str(Path(sys.executable).with_name("pythonw.exe")),
                                                    str(APP_DIR / "tplayer.py")]
@@ -867,7 +871,7 @@ def build(argv: list[str]):
     QGuiApplication.setOrganizationName("T-production")
     QGuiApplication.setApplicationVersion(VERSION)
     QQuickStyle.setStyle("Fusion")
-    app = QGuiApplication(argv)
+    app = QGuiApplication.instance() or QGuiApplication(argv)   # main() makes it early to look for an open window
     app.setWindowIcon(QIcon(str(ICON_PATH)))
     app.setFont(QFont("Segoe UI", 10))
     apply_palette(app)
@@ -885,6 +889,107 @@ def build(argv: list[str]):
     show_window(win, settings)
     app.aboutToQuit.connect(lambda: log("closed"))
     return app, engine, win, backend
+
+
+# ---------------------------------------------------------------- one window: a new video replaces the one playing
+
+PLAYER_SERVER = "T-Player-" + re.sub(r"\W", "", os.environ.get("USERNAME", "user"))
+
+
+def take_launch_lock():
+    """Two videos opened at the same moment (several picked in File Explorer) start two T-Players at once.
+    This lock lets them look for an open window one after the other, so only the first one makes a window."""
+    if sys.platform != "win32":
+        return None
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    handle = kernel32.CreateMutexW(None, False, "Local\\" + PLAYER_SERVER)
+    if handle:
+        kernel32.WaitForSingleObject(handle, 5000)   # gives up after 5 s rather than never starting
+    return handle
+
+
+def release_launch_lock(handle) -> None:
+    if handle:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.ReleaseMutex.argtypes = kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.ReleaseMutex(handle)
+        kernel32.CloseHandle(handle)
+
+
+def hand_to_open_window(files: list[str]) -> bool:
+    """True when T-Player is already open: that window gets the video (or just comes to the front), so this
+    launch can end instead of opening a second window that plays alongside the first."""
+    socket = QLocalSocket()
+    socket.connectToServer(PLAYER_SERVER)
+    if not socket.waitForConnected(500):
+        return False
+    target = files[0] if files else ""
+    if target and not target.lower().startswith("file:"):
+        target = os.path.abspath(target.strip().strip('"'))   # the open window has its own working folder
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)   # ASFW_ANY: Windows lets the open window come forward
+        except Exception:  # noqa: BLE001
+            pass
+    socket.write(target.encode("utf-8") + b"\n")
+    socket.flush()
+    socket.waitForBytesWritten(1000)
+    socket.disconnectFromServer()
+    if socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+        socket.waitForDisconnected(1000)
+    log(f"handed to the open window: {target or '(no file)'}")
+    return True
+
+
+def start_launch_server() -> QLocalServer | None:
+    """Listens for later launches. Started before the window is built: what they send waits until it's ready."""
+    server = QLocalServer()
+    QLocalServer.removeServer(PLAYER_SERVER)   # clears a name left behind by a T-Player that crashed
+    if not server.listen(PLAYER_SERVER):
+        log(f"can't listen for other launches: {server.errorString()}")
+        return None
+    return server
+
+
+def bring_to_front(win: QWindow) -> None:
+    win.setWindowStates(win.windowStates() & ~Qt.WindowState.WindowMinimized)   # keeps maximized / full screen
+    win.show()
+    win.raise_()
+    win.requestActivate()
+
+
+def serve_launches(server: QLocalServer, backend: Backend, win: QWindow) -> None:
+    """A later launch sends one line: the video to open (empty: just show the window). The video goes through
+    openRequested, the same way as one opened from the menu, so the one playing stops and is replaced."""
+    server.setParent(backend)
+    backend.launch_server = server
+
+    def accept():
+        while server.hasPendingConnections():
+            socket = server.nextPendingConnection()
+            received = bytearray()
+            done = []
+
+            def read(socket=socket, received=received, done=done):
+                received.extend(bytes(socket.readAll()))
+                if done or (b"\n" not in received and socket.state() != QLocalSocket.LocalSocketState.UnconnectedState):
+                    return
+                done.append(True)
+                target = received.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
+                socket.disconnectFromServer()
+                socket.deleteLater()
+                bring_to_front(win)
+                if target:
+                    backend.openRequested.emit(target)
+
+            socket.readyRead.connect(read)
+            socket.disconnected.connect(read)
+            read()   # what arrived before the window was ready is already waiting
+
+    server.newConnection.connect(accept)
+    accept()
 
 
 # ---------------------------------------------------------------- "Open with" and Default apps (current user only)
@@ -1096,8 +1201,18 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
         except Exception:  # noqa: BLE001
             pass
-    app, engine, win, backend = build(sys.argv)
     files = [a for a in sys.argv[1:] if not a.startswith("--")]
+    app = QGuiApplication(sys.argv)   # local sockets need an application object; build() reuses this one
+    lock = take_launch_lock()
+    try:
+        if hand_to_open_window(files):             # T-Player is already open: it plays this video instead
+            return 0
+        server = start_launch_server()
+    finally:
+        release_launch_lock(lock)
+    app, engine, win, backend = build(sys.argv)
+    if server is not None:
+        serve_launches(server, backend, win)
     if files:
         QTimer.singleShot(0, lambda: backend.openRequested.emit(files[0]))
     if hover_autostart_enabled():                  # keep the hover preview running while it's switched on
