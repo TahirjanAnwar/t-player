@@ -1321,7 +1321,8 @@ def keep_setup_current() -> None:
     registered = values.get("FFmpeg", "")
     if (values.get("SetupVersion", 0) < SETUP_VERSION
             or (registered and not os.path.isfile(registered))       # the FFmpeg it used is gone
-            or (not registered and find_ffmpeg())):                  # FFmpeg arrived after the set-up
+            or (not registered and find_ffmpeg())                    # FFmpeg arrived after the set-up
+            or (bundled_ffmpeg() not in (None, registered))):        # ET Player's own FFmpeg arrived since
         try:
             for note in register_with_windows():
                 log("setup: " + note)
