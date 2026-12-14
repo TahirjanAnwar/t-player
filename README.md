@@ -76,6 +76,8 @@ ET Player's own thumbnails. How it works:
 - **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
 - **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. FFmpeg comes with ET Player: `setup.cmd`
   and updates install the `imageio-ffmpeg` package, a full `ffmpeg.exe` (Apple ProRes, HEVC, AV1 and more).
+  If that download fails (offline, a proxy, an antivirus), ET Player tries again in the background once a day,
+  and the update button tries again too.
 - **Safety.** It only reads the videos. It runs inside File Explorer: newer Windows 11 builds won't start an
   add-on installed for one user in their separate thumbnail process. The decoding itself happens in FFmpeg's own
   process, which is stopped after 20 seconds, and any error just leaves that video without a picture.
