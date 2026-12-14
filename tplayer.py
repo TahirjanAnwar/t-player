@@ -471,12 +471,10 @@ class Backend(QObject):
             return self._set_update("error", "upd_pull_failed", error=short(err or out))
         _, new, _ = git("rev-parse", "HEAD")
         changed = set(git("diff", "--name-only", old, new)[1].splitlines()) if old and new else set()
-        if "requirements.txt" in changed:
-            python = Path(sys.executable).with_name("python.exe")   # python.exe, not pythonw, for pip
-            code, out, err = run_quiet([python if python.exists() else sys.executable, "-m", "pip", "install",
-                                        "-r", "requirements.txt"], timeout=1800)
-            if code != 0:
-                return self._set_update("error", "upd_pip_failed", error=short(err or out))
+        if "requirements.txt" in changed or not bundled_ffmpeg():   # FFmpeg too, if an earlier try failed
+            error = install_packages()
+            if error:
+                return self._set_update("error", "upd_pip_failed", error=error)
         names = [name for name, (sources, _) in BUILDS.items() if changed & sources]
         if names:
             error = rebuild(names)
@@ -1233,17 +1231,56 @@ def register_with_windows(remove: bool = False) -> list[str]:
     return notes
 
 
-def find_ffmpeg() -> str | None:
-    """ffmpeg.exe for the thumbnail add-on: the one that comes with ET Player (the imageio-ffmpeg package in
-    .venv, installed by setup.cmd and by updates), otherwise one on the PATH."""
+def bundled_ffmpeg() -> str | None:
+    """The ffmpeg.exe that comes with ET Player: the imageio-ffmpeg package in .venv (setup.cmd and updates
+    install it from requirements.txt), or None while it isn't there."""
+    import importlib
+    importlib.invalidate_caches()                  # it may have been installed since the last look
     try:
         import imageio_ffmpeg
         exe = imageio_ffmpeg.get_ffmpeg_exe()
-        if exe and os.path.isfile(exe):
-            return exe
+        return exe if exe and os.path.isfile(exe) and "imageio_ffmpeg" in exe else None
     except Exception:  # noqa: BLE001 - not installed (yet), or no binary for this PC
-        pass
-    return shutil.which("ffmpeg")
+        return None
+
+
+def find_ffmpeg() -> str | None:
+    """ffmpeg.exe for the thumbnail add-on: the one that comes with ET Player, otherwise one on the PATH."""
+    return bundled_ffmpeg() or shutil.which("ffmpeg")
+
+
+def install_packages() -> str:
+    """pip install -r requirements.txt into ET Player's .venv. Returns an error text, or "" when it worked."""
+    python = Path(sys.executable).with_name("python.exe")   # python.exe, not pythonw, for pip
+    code, out, err = run_quiet([python if python.exists() else sys.executable, "-m", "pip", "install",
+                                "--disable-pip-version-check", "-r", "requirements.txt"], timeout=1800)
+    return "" if code == 0 else short(err or out)
+
+
+def fetch_ffmpeg() -> None:
+    """Gets the FFmpeg that comes with ET Player when an update couldn't (offline, a proxy, an antivirus),
+    at most once a day, in the background. Then switches thumbnails on with it."""
+    import winreg
+    key_path = r"Software\T-Player"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            tried = winreg.QueryValueEx(key, "FFmpegTried")[0]
+    except OSError:
+        tried = 0
+    if time.time() - tried < 24 * 3600:
+        return
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, "FFmpegTried", 0, winreg.REG_DWORD, int(time.time()))
+    log("setup: FFmpeg is missing - installing it")
+    error = install_packages()
+    if error or not bundled_ffmpeg():
+        log(f"setup: FFmpeg not installed, trying again tomorrow: {error or 'no ffmpeg.exe in the package'}")
+        return
+    try:
+        for note in register_with_windows():
+            log("setup: " + note)
+    except (Exception, SystemExit) as error:  # noqa: BLE001
+        log(f"setup: register failed: {error}")
 
 
 def update_shortcuts() -> None:
@@ -1279,16 +1316,21 @@ def keep_setup_current() -> None:
                     pass
     except OSError:
         pass
-    ffmpeg_gone = bool(values.get("FFmpeg")) and not os.path.isfile(values["FFmpeg"])
-    if values.get("Unregistered") or (values.get("SetupVersion", 0) >= SETUP_VERSION and not ffmpeg_gone):
+    if values.get("Unregistered"):
         return
-    try:
-        for note in register_with_windows():
-            log("setup: " + note)
-    except (Exception, SystemExit) as error:  # noqa: BLE001 - the player itself still works
-        log(f"setup: register failed: {error}")
-        return
-    threading.Thread(target=update_shortcuts, daemon=True).start()
+    registered = values.get("FFmpeg", "")
+    if (values.get("SetupVersion", 0) < SETUP_VERSION
+            or (registered and not os.path.isfile(registered))       # the FFmpeg it used is gone
+            or (not registered and find_ffmpeg())):                  # FFmpeg arrived after the set-up
+        try:
+            for note in register_with_windows():
+                log("setup: " + note)
+        except (Exception, SystemExit) as error:  # noqa: BLE001 - the player itself still works
+            log(f"setup: register failed: {error}")
+            return
+        threading.Thread(target=update_shortcuts, daemon=True).start()
+    if not bundled_ffmpeg():
+        threading.Thread(target=fetch_ffmpeg, daemon=True).start()
 
 
 def main() -> int:
