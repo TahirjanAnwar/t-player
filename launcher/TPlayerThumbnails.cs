@@ -12,9 +12,9 @@ using System.Runtime.InteropServices.ComTypes;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-[assembly: AssemblyTitle("T-Player thumbnails")]
+[assembly: AssemblyTitle("ET Player thumbnails")]
 [assembly: AssemblyDescription("Video thumbnails for File Explorer, made with FFmpeg")]
-[assembly: AssemblyProduct("T-Player")]
+[assembly: AssemblyProduct("ET Player")]
 [assembly: AssemblyCompany("T-production")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.1.0.0")]
@@ -100,7 +100,7 @@ namespace TPlayer
             if (Environment.GetEnvironmentVariable("TPLAYER_THUMBS_STREAM_ONLY") == null
                 && name.Length > 3 && Path.IsPathRooted(name) && File.Exists(name))
                 return name;
-            temp = Path.Combine(Path.GetTempPath(), "T-Player thumbnail " + Guid.NewGuid().ToString("N") + ext);
+            temp = Path.Combine(Path.GetTempPath(), "ET Player thumbnail " + Guid.NewGuid().ToString("N") + ext);
             CopyStartAndEnd(stat.cbSize, temp);
             return temp;
         }

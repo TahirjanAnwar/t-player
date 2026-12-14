@@ -1,6 +1,6 @@
-"""T-Player - a simple video player that plays HEVC / H.265 (and almost anything else).
+"""ET Player - a simple video player that plays HEVC / H.265 (and almost anything else).
 
-Windows' own apps need Microsoft's paid "HEVC Video Extensions" for H.265. T-Player doesn't: Qt Multimedia
+Windows' own apps need Microsoft's paid "HEVC Video Extensions" for H.265. ET Player doesn't: Qt Multimedia
 brings its own FFmpeg. 4:2:0 HEVC and H.264 are decoded on the graphics card (D3D11VA), other formats on the CPU.
 
 Start it with T-Player.exe, or:  .venv\\Scripts\\pythonw.exe tplayer.py [video]
@@ -19,7 +19,8 @@ import time
 import traceback
 from pathlib import Path
 
-APP_NAME = "T-Player"
+APP_NAME = "ET Player"
+OLD_APP_NAMES = ("T-Player",)   # the name before; file names, registry keys and the taskbar ID below still use it
 APP_ID = "TProduction.TPlayer"
 VERSION = "1.2.1"
 APP_DIR = Path(__file__).resolve().parent
@@ -233,6 +234,9 @@ def rebuild(names) -> str:
             if target.exists():
                 target.rename(target.with_name(f"{target.stem}.old-{int(time.time())}{target.suffix}"))
             (staging / name).rename(target)
+        time.sleep(3)                     # an antivirus that distrusts a freshly built file removes it right away
+        for name in restore_missing_builds():
+            log(f"the new {name} was removed (antivirus?) - kept the previous one")
         return ""
     except OSError as error:
         return short(str(error))
@@ -240,12 +244,37 @@ def rebuild(names) -> str:
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def old_builds(name: str) -> list[Path]:
+    """Earlier copies of T-Player.exe / TPlayerThumbnails.dll that rebuild() kept, newest first."""
+    target = APP_DIR / name
+    return sorted(APP_DIR.glob(f"{target.stem}.old-*{target.suffix}"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def restore_missing_builds() -> list[str]:
+    """Puts the previous T-Player.exe / TPlayerThumbnails.dll back when the file is gone, for example when an
+    antivirus took a freshly built, unsigned one away. The shortcuts and Windows' entries point at these names."""
+    restored = []
+    for name in BUILDS:
+        target = APP_DIR / name
+        for old in [] if target.exists() else old_builds(name)[:1]:
+            try:
+                old.rename(target)
+                restored.append(name)
+            except OSError:
+                pass
+    return restored
+
+
 def remove_old_builds() -> None:
-    for old in APP_DIR.glob("*.old-*"):
-        try:
-            old.unlink()
-        except OSError:
-            pass   # still loaded by Windows: it goes next time
+    """Keeps only the newest earlier copy of each build, so restore_missing_builds() always has one."""
+    for name in restore_missing_builds():
+        log(f"{name} was missing (antivirus?) - put the previous one back")
+    for name in BUILDS:
+        for old in old_builds(name)[1:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass   # still loaded by Windows: it goes next time
 
 
 # ---------------------------------------------------------------- the bridge between Python and the QML window
@@ -442,12 +471,10 @@ class Backend(QObject):
             return self._set_update("error", "upd_pull_failed", error=short(err or out))
         _, new, _ = git("rev-parse", "HEAD")
         changed = set(git("diff", "--name-only", old, new)[1].splitlines()) if old and new else set()
-        if "requirements.txt" in changed:
-            python = Path(sys.executable).with_name("python.exe")   # python.exe, not pythonw, for pip
-            code, out, err = run_quiet([python if python.exists() else sys.executable, "-m", "pip", "install",
-                                        "-r", "requirements.txt"], timeout=1800)
-            if code != 0:
-                return self._set_update("error", "upd_pip_failed", error=short(err or out))
+        if "requirements.txt" in changed or not bundled_ffmpeg():   # FFmpeg too, if an earlier try failed
+            error = install_packages()
+            if error:
+                return self._set_update("error", "upd_pip_failed", error=error)
         names = [name for name, (sources, _) in BUILDS.items() if changed & sources]
         if names:
             error = rebuild(names)
@@ -459,11 +486,11 @@ class Backend(QObject):
 
     @Slot(str)
     def restartApp(self, path: str):
-        """Starts the updated T-Player (with the same video) and closes this one."""
+        """Starts the updated ET Player (with the same video) and closes this one."""
         self._settings.save_now()
         server = getattr(self, "launch_server", None)
         if server is not None:
-            server.close()   # or the new T-Player would hand the video back to this one, which is closing
+            server.close()   # or the new ET Player would hand the video back to this one, which is closing
         exe = APP_DIR / "T-Player.exe"
         command = [str(exe)] if exe.exists() else [str(Path(sys.executable).with_name("pythonw.exe")),
                                                    str(APP_DIR / "tplayer.py")]
@@ -590,7 +617,7 @@ class Backend(QObject):
 
     @Slot()
     def openPicturesFolder(self):
-        """Opens Pictures\\T-Player, with the newest saved picture selected."""
+        """Opens Pictures\\ET Player, with the newest saved picture selected."""
         folder = self._pictures_folder()
         folder.mkdir(parents=True, exist_ok=True)
         pictures = [p for p in folder.glob("*.png") if p.is_file()]
@@ -616,7 +643,7 @@ class Backend(QObject):
 
     @Slot(QObject, float)
     def saveFrame(self, sink, position_ms: float):
-        """Saves the frame on screen as a PNG in Pictures\\T-Player (in the background: 4K PNGs take a moment)."""
+        """Saves the frame on screen as a PNG in Pictures\\ET Player (in the background: 4K PNGs take a moment)."""
         image = None
         try:
             frame = sink.videoFrame() if isinstance(sink, QVideoSink) else QVideoFrame()
@@ -768,7 +795,7 @@ def set_dark_title_bar(hwnd: int) -> None:
 
 
 def set_taskbar_identity(hwnd: int) -> None:
-    """Groups the window as T-Player on the taskbar (not as Python), so pinning it pins T-Player.exe."""
+    """Groups the window as ET Player on the taskbar (not as Python), so pinning it pins T-Player.exe."""
     exe = APP_DIR / "T-Player.exe"
     if exe.exists():
         command = f'"{exe}"'
@@ -897,7 +924,7 @@ PLAYER_SERVER = "T-Player-" + re.sub(r"\W", "", os.environ.get("USERNAME", "user
 
 
 def take_launch_lock():
-    """Two videos opened at the same moment (several picked in File Explorer) start two T-Players at once.
+    """Two videos opened at the same moment (several picked in File Explorer) start two ET Players at once.
     This lock lets them look for an open window one after the other, so only the first one makes a window."""
     if sys.platform != "win32":
         return None
@@ -919,7 +946,7 @@ def release_launch_lock(handle) -> None:
 
 
 def hand_to_open_window(files: list[str]) -> bool:
-    """True when T-Player is already open: that window gets the video (or just comes to the front), so this
+    """True when ET Player is already open: that window gets the video (or just comes to the front), so this
     launch can end instead of opening a second window that plays alongside the first."""
     socket = QLocalSocket()
     socket.connectToServer(PLAYER_SERVER)
@@ -946,7 +973,7 @@ def hand_to_open_window(files: list[str]) -> bool:
 def start_launch_server() -> QLocalServer | None:
     """Listens for later launches. Started before the window is built: what they send waits until it's ready."""
     server = QLocalServer()
-    QLocalServer.removeServer(PLAYER_SERVER)   # clears a name left behind by a T-Player that crashed
+    QLocalServer.removeServer(PLAYER_SERVER)   # clears a name left behind by an ET Player that crashed
     if not server.listen(PLAYER_SERVER):
         log(f"can't listen for other launches: {server.errorString()}")
         return None
@@ -997,6 +1024,9 @@ def serve_launches(server: QLocalServer, backend: Backend, win: QWindow) -> None
 PROG_ID = "TPlayer.Video"
 CAPABILITIES = r"Software\Clients\Media\T-Player\Capabilities"
 THUMBNAIL_DLL = APP_DIR / "TPlayerThumbnails.dll"
+# Raise it when an update needs "tplayer.py --register" again on every PC: keep_setup_current() then does it.
+# 2: thumbnails loaded inside File Explorer, FFmpeg from .venv, hover preview on, ET Player shortcuts.
+SETUP_VERSION = 2
 THUMBNAIL_CLSID = "{5F2722BF-DA9D-4983-AF1D-B5C441DBF04E}"      # TPlayer.ThumbnailProvider in TPlayerThumbnails.cs
 THUMBNAIL_HANDLER = "{e357fccd-a995-4576-b01f-234630154e96}"    # Windows' "thumbnail provider" slot
 APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
@@ -1009,7 +1039,7 @@ def registry_entries() -> list[tuple[str, str, str]]:
     exe, icon = APP_DIR / "T-Player.exe", f'"{ICON_PATH}"'
     command = f'"{exe}" "%1"'
     entries = [
-        (rf"Software\Classes\{PROG_ID}", "", "Video (T-Player)"),
+        (rf"Software\Classes\{PROG_ID}", "", "Video (ET Player)"),
         (rf"Software\Classes\{PROG_ID}\DefaultIcon", "", icon),
         (rf"Software\Classes\{PROG_ID}\shell\open", "FriendlyAppName", APP_NAME),
         (rf"Software\Classes\{PROG_ID}\shell\open\command", "", command),
@@ -1027,23 +1057,27 @@ def registry_entries() -> list[tuple[str, str, str]]:
     return entries
 
 
-def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str]]:
-    """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class
-    that Windows runs in its separate thumbnail process. Hooked on T-Player's file type and on each extension
-    (the user's own entry there overrides Windows' thumbnailer, which can't do HEVC)."""
+def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str | int]]:
+    """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class.
+    Hooked on ET Player's file type and on each extension (the user's own entry there overrides Windows'
+    thumbnailer, which can't do HEVC or Apple ProRes).
+    It is loaded straight into File Explorer (DisableProcessIsolation): newer Windows 11 builds refuse to start a
+    class registered for the current user only in their separate thumbnail process ("Class not registered"), so
+    without it no video ever got a thumbnail. FFmpeg does the decoding in its own process, stopped after 20 s."""
     clsid = rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}"
     server = {"Class": "TPlayer.ThumbnailProvider",
               "Assembly": "TPlayerThumbnails, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
               "RuntimeVersion": "v4.0.30319",
               "CodeBase": "file:///" + str(THUMBNAIL_DLL).replace("\\", "/")}
-    entries = [(clsid, "", "T-Player thumbnails"),
+    entries = [(clsid, "", "ET Player thumbnails"),
+               (clsid, "DisableProcessIsolation", 1),
                (clsid + r"\InprocServer32", "", "mscoree.dll"),
                (clsid + r"\InprocServer32", "ThreadingModel", "Both")]
     entries += [(clsid + r"\InprocServer32", name, value) for name, value in server.items()]
     entries += [(clsid + r"\InprocServer32\1.0.0.0", name, value) for name, value in server.items()]
     entries += [(clsid + r"\Implemented Categories\{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}", "", ""),
                 (rf"Software\Classes\{PROG_ID}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID),
-                (APPROVED, THUMBNAIL_CLSID, "T-Player thumbnails"),
+                (APPROVED, THUMBNAIL_CLSID, "ET Player thumbnails"),
                 (r"Software\T-Player", "FFmpeg", ffmpeg)]
     entries += [(rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}", "", THUMBNAIL_CLSID)
                 for ext in sorted(VIDEO_EXTS)]
@@ -1066,7 +1100,7 @@ def hover_command() -> list[str]:
 
 
 def hover_autostart_enabled() -> bool:
-    """The hover preview is on when it starts with Windows: one switch for T-Player's menu and the tray icon."""
+    """The hover preview is on when it starts with Windows: one switch for ET Player's menu and the tray icon."""
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
@@ -1119,9 +1153,9 @@ def stop_hover() -> None:
         socket.disconnectFromServer()
 
 
-def register_with_windows(remove: bool = False) -> None:
-    """Lists T-Player under "Open with" and Settings > Apps > Default apps > Video player.
-    Windows doesn't let an app make itself the default: you pick T-Player there once."""
+def register_with_windows(remove: bool = False) -> list[str]:
+    """Lists ET Player under "Open with" and Settings > Apps > Default apps > Video player.
+    Windows doesn't let an app make itself the default: you pick ET Player there once."""
     import winreg
     hkcu = winreg.HKEY_CURRENT_USER
 
@@ -1150,11 +1184,12 @@ def register_with_windows(remove: bool = False) -> None:
                      r"Software\Clients\Media\T-Player", rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}",
                      r"Software\T-Player"):
             delete_tree(path)
-        delete_value(r"Software\RegisteredApplications", APP_NAME)
+        for name in (APP_NAME,) + OLD_APP_NAMES:
+            delete_value(r"Software\RegisteredApplications", name)
         delete_value(APPROVED, THUMBNAIL_CLSID)
         for ext in ASSOCIATE_EXTS:
             delete_value(rf"Software\Classes\{ext}\OpenWithProgids", PROG_ID)
-        for ext in VIDEO_EXTS:                       # only the thumbnail entries that are T-Player's
+        for ext in VIDEO_EXTS:                       # only the thumbnail entries that are ET Player's
             slot = rf"Software\Classes\{ext}\ShellEx\{THUMBNAIL_HANDLER}"
             try:
                 with winreg.OpenKey(hkcu, slot) as key:
@@ -1165,28 +1200,138 @@ def register_with_windows(remove: bool = False) -> None:
                 delete_tree(slot)
         set_hover_autostart(False)
         stop_hover()
-        notes = ["T-Player removed from Windows' app lists, thumbnails and hover preview."]
+        with winreg.CreateKeyEx(hkcu, r"Software\T-Player", 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, "Unregistered", 0, winreg.REG_DWORD, 1)   # keep_setup_current() leaves it off
+        notes = ["ET Player removed from Windows' app lists, thumbnails and hover preview."]
     else:
         if not (APP_DIR / "T-Player.exe").exists():
             raise SystemExit("T-Player.exe is missing - run setup.cmd first.")
         entries = registry_entries()
-        notes = ["T-Player is now listed under Open with and Settings > Apps > Default apps > Video player."]
-        ffmpeg = shutil.which("ffmpeg")
+        notes = ["ET Player is now listed under Open with and Settings > Apps > Default apps > Video player."]
+        ffmpeg = find_ffmpeg()
         if not THUMBNAIL_DLL.exists():
             notes.append("No thumbnails: TPlayerThumbnails.dll is missing - run setup.cmd first.")
         elif not ffmpeg:
-            notes.append("No thumbnails: FFmpeg isn't installed (winget install Gyan.FFmpeg), then register again.")
+            notes.append("No thumbnails: FFmpeg is missing. Run setup.cmd again, then start ET Player.")
         else:
             entries += thumbnail_entries(ffmpeg)
-            notes.append("Videos that open with T-Player now show a frame as their thumbnail in File Explorer.")
+            notes.append("Videos that open with ET Player now show a frame as their thumbnail in File Explorer.")
+        for name in OLD_APP_NAMES:                   # or Default apps would list the player under its old name too
+            delete_value(r"Software\RegisteredApplications", name)
+        delete_value(r"Software\T-Player", "Unregistered")
+        entries.append((r"Software\T-Player", "SetupVersion", SETUP_VERSION))
         for path, name, data in entries:
             with winreg.CreateKeyEx(hkcu, path, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
+                kind = winreg.REG_DWORD if isinstance(data, int) else winreg.REG_SZ
+                winreg.SetValueEx(key, name, 0, kind, data)
         set_hover_autostart(True)
         notes.append("Hover preview is on: rest the mouse on a video in File Explorer (it starts with Windows; "
-                     "T-Player or a new sign-in starts it now).")
+                     "ET Player or a new sign-in starts it now).")
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)   # SHCNE_ASSOCCHANGED: Explorer re-reads
-    print("\n".join(notes))
+    return notes
+
+
+def bundled_ffmpeg() -> str | None:
+    """The ffmpeg.exe that comes with ET Player: the imageio-ffmpeg package in .venv (setup.cmd and updates
+    install it from requirements.txt), or None while it isn't there."""
+    import importlib
+    importlib.invalidate_caches()                  # it may have been installed since the last look
+    try:
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        return exe if exe and os.path.isfile(exe) and "imageio_ffmpeg" in exe else None
+    except Exception:  # noqa: BLE001 - not installed (yet), or no binary for this PC
+        return None
+
+
+def find_ffmpeg() -> str | None:
+    """ffmpeg.exe for the thumbnail add-on: the one that comes with ET Player, otherwise one on the PATH."""
+    return bundled_ffmpeg() or shutil.which("ffmpeg")
+
+
+def install_packages() -> str:
+    """pip install -r requirements.txt into ET Player's .venv. Returns an error text, or "" when it worked."""
+    python = Path(sys.executable).with_name("python.exe")   # python.exe, not pythonw, for pip
+    code, out, err = run_quiet([python if python.exists() else sys.executable, "-m", "pip", "install",
+                                "--disable-pip-version-check", "-r", "requirements.txt"], timeout=1800)
+    return "" if code == 0 else short(err or out)
+
+
+def fetch_ffmpeg() -> None:
+    """Gets the FFmpeg that comes with ET Player when an update couldn't (offline, a proxy, an antivirus),
+    at most once a day, in the background. Then switches thumbnails on with it."""
+    import winreg
+    key_path = r"Software\T-Player"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            tried = winreg.QueryValueEx(key, "FFmpegTried")[0]
+    except OSError:
+        tried = 0
+    if time.time() - tried < 24 * 3600:
+        return
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, "FFmpegTried", 0, winreg.REG_DWORD, int(time.time()))
+    log("setup: FFmpeg is missing - installing it")
+    error = install_packages()
+    if error or not bundled_ffmpeg():
+        log(f"setup: FFmpeg not installed, trying again tomorrow: {error or 'no ffmpeg.exe in the package'}")
+        return
+    try:
+        for note in register_with_windows():
+            log("setup: " + note)
+    except (Exception, SystemExit) as error:  # noqa: BLE001
+        log(f"setup: register failed: {error}")
+
+
+def update_shortcuts() -> None:
+    """Renames the T-Player shortcuts on the desktop and in the Start menu to ET Player and gives them the logo
+    (from the .ico file, so they show it whichever icon T-Player.exe has). Makes none the user deleted."""
+    script = ("$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; "
+              "foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { "
+              "$old = Join-Path $folder 'T-Player.lnk'; $new = Join-Path $folder 'ET Player.lnk'; "
+              "if (-not (Test-Path $old) -and -not (Test-Path $new)) { continue }; "
+              "Remove-Item $old -ErrorAction SilentlyContinue; "
+              "$link = $shell.CreateShortcut($new); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); "
+              "$link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; "
+              "$link.IconLocation = (Join-Path $dir 'assets\\t-player.ico') + ',0'; $link.Save() }")
+    code, _, err = run_quiet(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                             env=dict(os.environ, TP_DIR=str(APP_DIR)))
+    if code != 0:
+        log("setup: shortcuts not updated: " + short(err))
+
+
+def keep_setup_current() -> None:
+    """Gives every PC the File Explorer set-up a fresh setup.cmd gives, without "--register" by hand: after an
+    update that raised SETUP_VERSION (or when the FFmpeg it used is gone) it registers again (thumbnails with
+    the FFmpeg that comes with ET Player, the hover preview, "Open with") and updates the shortcuts.
+    Never after "--unregister"; a hover preview switched off in ET Player stays off until SETUP_VERSION rises."""
+    import winreg
+    values = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\T-Player") as key:
+            for name in ("SetupVersion", "Unregistered", "FFmpeg"):
+                try:
+                    values[name] = winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    if values.get("Unregistered"):
+        return
+    registered = values.get("FFmpeg", "")
+    if (values.get("SetupVersion", 0) < SETUP_VERSION
+            or (registered and not os.path.isfile(registered))       # the FFmpeg it used is gone
+            or (not registered and find_ffmpeg())                    # FFmpeg arrived after the set-up
+            or (bundled_ffmpeg() not in (None, registered))):        # ET Player's own FFmpeg arrived since
+        try:
+            for note in register_with_windows():
+                log("setup: " + note)
+        except (Exception, SystemExit) as error:  # noqa: BLE001 - the player itself still works
+            log(f"setup: register failed: {error}")
+            return
+        threading.Thread(target=update_shortcuts, daemon=True).start()
+    if not bundled_ffmpeg():
+        threading.Thread(target=fetch_ffmpeg, daemon=True).start()
 
 
 def main() -> int:
@@ -1194,7 +1339,7 @@ def main() -> int:
         import hover
         return hover.run(sys.modules[__name__])
     if "--register" in sys.argv or "--unregister" in sys.argv:
-        register_with_windows(remove="--unregister" in sys.argv)
+        print("\n".join(register_with_windows(remove="--unregister" in sys.argv)))
         return 0
     if sys.platform == "win32":
         try:
@@ -1205,7 +1350,7 @@ def main() -> int:
     app = QGuiApplication(sys.argv)   # local sockets need an application object; build() reuses this one
     lock = take_launch_lock()
     try:
-        if hand_to_open_window(files):             # T-Player is already open: it plays this video instead
+        if hand_to_open_window(files):             # ET Player is already open: it plays this video instead
             return 0
         server = start_launch_server()
     finally:
@@ -1215,6 +1360,7 @@ def main() -> int:
         serve_launches(server, backend, win)
     if files:
         QTimer.singleShot(0, lambda: backend.openRequested.emit(files[0]))
+    keep_setup_current()                           # after an update: the same thumbnails / hover set-up as setup.cmd
     if hover_autostart_enabled():                  # keep the hover preview running while it's switched on
         QTimer.singleShot(2000, start_hover)
     return app.exec()

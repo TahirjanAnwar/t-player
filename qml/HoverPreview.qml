@@ -102,7 +102,7 @@ Rectangle {
         }
     }
 
-    // a thin frame in the T-Player blue
+    // a thin frame in the ET Player blue
     Rectangle {
         anchors.fill: parent
         color: "transparent"

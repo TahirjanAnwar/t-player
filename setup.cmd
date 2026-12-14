@@ -1,6 +1,6 @@
 @echo off
-rem One-time setup for T-Player: makes .venv with Python 3.12, installs Qt for Python,
-rem builds T-Player.exe and puts T-Player on the desktop and in the Start menu.
+rem One-time setup for ET Player: makes .venv with Python 3.12, installs Qt for Python,
+rem builds T-Player.exe and puts ET Player on the desktop and in the Start menu.
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
   py -3.12 -m venv .venv
@@ -23,20 +23,23 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-rem Thumbnails for File Explorer (switched on by "tplayer.py --register"; they need FFmpeg: winget install Gyan.FFmpeg)
+rem Thumbnails for File Explorer (switched on by "tplayer.py --register", with the FFmpeg from requirements.txt)
 "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:library /optimize+ /reference:System.Drawing.dll /out:TPlayerThumbnails.dll launcher\TPlayerThumbnails.cs
 if errorlevel 1 (
-  echo Building the thumbnail add-on failed - T-Player still works, but File Explorer won't show video frames.
+  echo Building the thumbnail add-on failed - ET Player still works, but File Explorer won't show video frames.
 )
 set "TP_DIR=%~dp0"
-powershell -NoProfile -Command "$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { $link = $shell.CreateShortcut((Join-Path $folder 'T-Player.lnk')); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); $link.WorkingDirectory = $dir; $link.Description = 'T-Player video player'; $link.Save() }"
+powershell -NoProfile -Command "$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item (Join-Path $folder 'T-Player.lnk') -ErrorAction SilentlyContinue; $link = $shell.CreateShortcut((Join-Path $folder 'ET Player.lnk')); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); $link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; $link.IconLocation = (Join-Path $dir 'assets\t-player.ico') + ',0'; $link.Save() }"
 echo.
-echo Setup finished. Start T-Player from the desktop or the Start menu.
-echo.
-choice /c YN /m "Open videos in T-Player with a double-click"
-if errorlevel 2 goto end
+rem Thumbnails and the hover preview work whichever app opens videos, so they are always switched on.
+rem This also lists ET Player under "Open with"; it doesn't make it the default (only the user can).
 ".venv\Scripts\python.exe" tplayer.py --register
+echo.
+echo Setup finished. Start ET Player from the desktop or the Start menu.
+echo.
+choice /c YN /m "Open videos in ET Player with a double-click"
+if errorlevel 2 goto end
 start "" ms-settings:defaultapps
-echo In the Settings window: click "Video player" and choose T-Player.
+echo In the Settings window: click "Video player" and choose ET Player.
 :end
 pause

@@ -1,4 +1,4 @@
-"""T-Player hover preview for File Explorer.
+"""ET Player hover preview for File Explorer.
 
 Rest the mouse on a video in a File Explorer window and a small window plays 8 seconds of it without sound, like
 on YouTube. In the big icon views it sits right on the thumbnail; in lists and details it pops up beside the mouse.
@@ -205,7 +205,7 @@ class Finder(threading.Thread):
         return None
 
     def repair_step(self, shell, thumbnail):
-        """Windows can remember "no thumbnail" for a video (for example from before T-Player made thumbnails)
+        """Windows can remember "no thumbnail" for a video (for example from before ET Player made thumbnails)
         and then never asks again, so the file keeps showing the app's icon until F5. Here: one video at a time
         from the folders open in File Explorer; a video without a saved thumbnail gets one made, and Explorer
         is told to redraw just that file."""
@@ -385,7 +385,7 @@ def tray_texts(tp) -> dict:
 
 
 def run(tp) -> int:
-    QApplication.setApplicationName("T-Player hover preview")
+    QApplication.setApplicationName("ET Player hover preview")
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     server = QLocalServer()
@@ -401,9 +401,9 @@ def run(tp) -> int:
 
     texts = tray_texts(tp)
     tray = QSystemTrayIcon(QIcon(str(tp.ICON_PATH)))
-    tray.setToolTip(texts.get("hover_tray", "T-Player hover preview"))
+    tray.setToolTip(texts.get("hover_tray", "ET Player hover preview"))
     menu = QMenu()
-    menu.addAction(texts.get("open_tplayer", "Open T-Player"),
+    menu.addAction(texts.get("open_tplayer", "Open ET Player"),
                    lambda: subprocess.Popen([c for c in tp.hover_command() if c != "--hover"], cwd=str(tp.APP_DIR)))
 
     def turn_off():

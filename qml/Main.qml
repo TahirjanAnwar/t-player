@@ -1,4 +1,4 @@
-// T-Player window: the video fills the window, the controls fade in when the mouse moves.
+// ET Player window: the video fills the window, the controls fade in when the mouse moves.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumHeight: 340
     visible: false                      // tplayer.py shows it once its size and taskbar identity are set
     color: "#000000"
-    title: backend.currentName !== "" ? backend.currentName + "  -  T-Player" : "T-Player"
+    title: backend.currentName !== "" ? backend.currentName + "  -  ET Player" : "ET Player"
     flags: backend.onTop ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     font.family: backend.fontFamily
     font.pixelSize: Math.round(14 * backend.fontScale)
@@ -361,7 +361,7 @@ ApplicationWindow {
             Item { width: 1; height: 12 }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "T-Player"
+                text: "ET Player"
                 color: win.ink
                 font.pixelSize: 30; font.weight: Font.DemiBold; font.family: "Segoe UI"
             }
@@ -438,7 +438,7 @@ ApplicationWindow {
             LayoutMirroring.enabled: backend.rtl
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "T-Player " + backend.version
+                text: "ET Player " + backend.version
                 color: "#6d707b"; font.pixelSize: 12; font.family: "Segoe UI"
             }
             Rectangle {
