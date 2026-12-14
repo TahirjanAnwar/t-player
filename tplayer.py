@@ -1028,16 +1028,20 @@ def registry_entries() -> list[tuple[str, str, str]]:
     return entries
 
 
-def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str]]:
-    """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class
-    that Windows runs in its separate thumbnail process. Hooked on ET Player's file type and on each extension
-    (the user's own entry there overrides Windows' thumbnailer, which can't do HEVC)."""
+def thumbnail_entries(ffmpeg: str) -> list[tuple[str, str, str | int]]:
+    """Explorer thumbnails for every video type, whatever app opens it: TPlayerThumbnails.dll, a .NET COM class.
+    Hooked on ET Player's file type and on each extension (the user's own entry there overrides Windows'
+    thumbnailer, which can't do HEVC or Apple ProRes).
+    It is loaded straight into File Explorer (DisableProcessIsolation): newer Windows 11 builds refuse to start a
+    class registered for the current user only in their separate thumbnail process ("Class not registered"), so
+    without it no video ever got a thumbnail. FFmpeg does the decoding in its own process, stopped after 20 s."""
     clsid = rf"Software\Classes\CLSID\{THUMBNAIL_CLSID}"
     server = {"Class": "TPlayer.ThumbnailProvider",
               "Assembly": "TPlayerThumbnails, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
               "RuntimeVersion": "v4.0.30319",
               "CodeBase": "file:///" + str(THUMBNAIL_DLL).replace("\\", "/")}
     entries = [(clsid, "", "ET Player thumbnails"),
+               (clsid, "DisableProcessIsolation", 1),
                (clsid + r"\InprocServer32", "", "mscoree.dll"),
                (clsid + r"\InprocServer32", "ThreadingModel", "Both")]
     entries += [(clsid + r"\InprocServer32", name, value) for name, value in server.items()]
@@ -1185,7 +1189,8 @@ def register_with_windows(remove: bool = False) -> None:
             delete_value(r"Software\RegisteredApplications", name)
         for path, name, data in entries:
             with winreg.CreateKeyEx(hkcu, path, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
+                kind = winreg.REG_DWORD if isinstance(data, int) else winreg.REG_SZ
+                winreg.SetValueEx(key, name, 0, kind, data)
         set_hover_autostart(True)
         notes.append("Hover preview is on: rest the mouse on a video in File Explorer (it starts with Windows; "
                      "ET Player or a new sign-in starts it now).")

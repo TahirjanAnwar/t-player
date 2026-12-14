@@ -68,7 +68,9 @@ before this, and videos such as Apple ProRes `.mov` files show no picture, run i
 - **What you see.** Every video type shows a frame from about 1 second in as its thumbnail, whichever app opens it.
 - **How it works.** `TPlayerThumbnails.dll` asks FFmpeg for that frame. It needs FFmpeg
   (`winget install Gyan.FFmpeg`).
-- **Safety.** Windows runs it in its separate thumbnail process, not inside Explorer, and it only reads the videos.
+- **Safety.** It only reads the videos. It runs inside File Explorer: newer Windows 11 builds won't start an
+  add-on installed for one user in their separate thumbnail process. The decoding itself happens in FFmpeg's own
+  process, which is stopped after 20 seconds, and any error just leaves that video without a picture.
 - **Speed.** A 4K HEVC clip takes about half a second the first time, then Windows keeps the thumbnail.
 - **Repairs itself.** Windows can remember an old "no picture" result and then keep showing the app's icon.
   While the hover preview runs, ET Player fills in any video thumbnails missing from the folders open in
