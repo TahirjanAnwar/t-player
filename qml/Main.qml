@@ -353,7 +353,7 @@ ApplicationWindow {
 
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
-                source: Qt.resolvedUrl("../assets/t-player.png")
+                source: Qt.resolvedUrl("../assets/et-player.png")
                 width: 88; height: 88
                 sourceSize: Qt.size(176, 176)
                 smooth: true; mipmap: true

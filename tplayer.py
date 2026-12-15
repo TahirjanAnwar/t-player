@@ -26,7 +26,7 @@ VERSION = "1.2.1"
 APP_DIR = Path(__file__).resolve().parent
 SETTINGS_PATH = APP_DIR / "settings.json"
 LOG_PATH = APP_DIR / "t-player.log"
-ICON_PATH = APP_DIR / "assets" / "t-player.ico"
+ICON_PATH = APP_DIR / "assets" / "et-player.ico"
 
 # Qt's own FFmpeg engine, not Windows Media Foundation (which is the one that wants the paid codec).
 os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")
@@ -179,8 +179,8 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CSC = Path(os.environ.get("WINDIR", r"C:\Windows")) / r"Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 # What setup.cmd builds with Windows' C# compiler, and the files that mean it must be built again.
 BUILDS = {
-    "T-Player.exe": ({"launcher/TPlayerLauncher.cs", "assets/t-player.ico"},
-                     ["/target:winexe", r"/win32icon:assets\t-player.ico", "/reference:System.Windows.Forms.dll",
+    "T-Player.exe": ({"launcher/TPlayerLauncher.cs", "assets/et-player.ico"},
+                     ["/target:winexe", r"/win32icon:assets\et-player.ico", "/reference:System.Windows.Forms.dll",
                       r"launcher\TPlayerLauncher.cs"]),
     "TPlayerThumbnails.dll": ({"launcher/TPlayerThumbnails.cs"},
                               ["/target:library", "/reference:System.Drawing.dll", r"launcher\TPlayerThumbnails.cs"]),
@@ -1026,7 +1026,8 @@ CAPABILITIES = r"Software\Clients\Media\T-Player\Capabilities"
 THUMBNAIL_DLL = APP_DIR / "TPlayerThumbnails.dll"
 # Raise it when an update needs "tplayer.py --register" again on every PC: keep_setup_current() then does it.
 # 2: thumbnails loaded inside File Explorer, FFmpeg from .venv, hover preview on, ET Player shortcuts.
-SETUP_VERSION = 2
+# 3: the logo renamed to et-player.ico: a new file name, so Windows doesn't keep showing its cached old icon.
+SETUP_VERSION = 3
 THUMBNAIL_CLSID = "{5F2722BF-DA9D-4983-AF1D-B5C441DBF04E}"      # TPlayer.ThumbnailProvider in TPlayerThumbnails.cs
 THUMBNAIL_HANDLER = "{e357fccd-a995-4576-b01f-234630154e96}"    # Windows' "thumbnail provider" slot
 APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
@@ -1044,6 +1045,7 @@ def registry_entries() -> list[tuple[str, str, str]]:
         (rf"Software\Classes\{PROG_ID}\shell\open", "FriendlyAppName", APP_NAME),
         (rf"Software\Classes\{PROG_ID}\shell\open\command", "", command),
         (r"Software\Classes\Applications\T-Player.exe", "FriendlyAppName", APP_NAME),
+        (r"Software\Classes\Applications\T-Player.exe\DefaultIcon", "", icon),   # the logo, not the exe's icon
         (r"Software\Classes\Applications\T-Player.exe\shell\open\command", "", command),
         (CAPABILITIES, "ApplicationName", APP_NAME),
         (CAPABILITIES, "ApplicationDescription", "Plays HEVC / H.265 and other videos"),
@@ -1293,7 +1295,7 @@ def update_shortcuts() -> None:
               "Remove-Item $old -ErrorAction SilentlyContinue; "
               "$link = $shell.CreateShortcut($new); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); "
               "$link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; "
-              "$link.IconLocation = (Join-Path $dir 'assets\\t-player.ico') + ',0'; $link.Save() }")
+              "$link.IconLocation = (Join-Path $dir 'assets\\et-player.ico') + ',0'; $link.Save() }")
     code, _, err = run_quiet(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                              env=dict(os.environ, TP_DIR=str(APP_DIR)))
     if code != 0:

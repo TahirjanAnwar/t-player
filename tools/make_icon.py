@@ -1,9 +1,10 @@
-"""Draws assets/t-player.png and assets/t-player.ico. Needs Pillow (pip install Pillow); only used to make the icon.
+"""Draws assets/et-player.png and assets/et-player.ico. Needs Pillow (pip install Pillow); only used to make the icon.
 
 The logo is East Turkistan's flag, the Kok Bayraq: a white half moon on sky blue, with a play button where the
 flag's star is. Glossy style: a bright blue tile with a shine across the top, and a softly lit, slightly shadowed
 half moon and play button."""
 import math
+import shutil
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -106,6 +107,8 @@ if __name__ == "__main__":
     big = make()
     assets = ROOT / "assets"
     assets.mkdir(exist_ok=True)
-    big.resize((256, 256), Image.Resampling.LANCZOS).save(assets / "t-player.png")
-    big.save(assets / "t-player.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)])
-    print("wrote", assets / "t-player.png", "and", assets / "t-player.ico")
+    big.resize((256, 256), Image.Resampling.LANCZOS).save(assets / "et-player.png")
+    big.save(assets / "et-player.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)])
+    # The same icon under its old name: an ET Player from before 1.2.1's update builds T-Player.exe from it.
+    shutil.copyfile(assets / "et-player.ico", assets / "t-player.ico")
+    print("wrote", assets / "et-player.png", "and", assets / "et-player.ico")

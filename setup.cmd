@@ -17,7 +17,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /win32icon:assets\t-player.ico /reference:System.Windows.Forms.dll /out:T-Player.exe launcher\TPlayerLauncher.cs
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /win32icon:assets\et-player.ico /reference:System.Windows.Forms.dll /out:T-Player.exe launcher\TPlayerLauncher.cs
 if errorlevel 1 (
   echo Building T-Player.exe failed - see the messages above.
   pause
@@ -29,7 +29,7 @@ if errorlevel 1 (
   echo Building the thumbnail add-on failed - ET Player still works, but File Explorer won't show video frames.
 )
 set "TP_DIR=%~dp0"
-powershell -NoProfile -Command "$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item (Join-Path $folder 'T-Player.lnk') -ErrorAction SilentlyContinue; $link = $shell.CreateShortcut((Join-Path $folder 'ET Player.lnk')); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); $link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; $link.IconLocation = (Join-Path $dir 'assets\t-player.ico') + ',0'; $link.Save() }"
+powershell -NoProfile -Command "$dir = $env:TP_DIR; $shell = New-Object -ComObject WScript.Shell; foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item (Join-Path $folder 'T-Player.lnk') -ErrorAction SilentlyContinue; $link = $shell.CreateShortcut((Join-Path $folder 'ET Player.lnk')); $link.TargetPath = (Join-Path $dir 'T-Player.exe'); $link.WorkingDirectory = $dir; $link.Description = 'ET Player video player'; $link.IconLocation = (Join-Path $dir 'assets\et-player.ico') + ',0'; $link.Save() }"
 echo.
 rem Thumbnails and the hover preview work whichever app opens videos, so they are always switched on.
 rem This also lists ET Player under "Open with"; it doesn't make it the default (only the user can).
